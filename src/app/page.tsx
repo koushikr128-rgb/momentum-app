@@ -18,8 +18,9 @@ import {
   Activity, ArrowDown, ArrowUp, RefreshCw, AlertTriangle,
   ShieldAlert, TrendingUp, TrendingDown, Gauge, Wallet, Target, Zap, Timer, Clock,
   Bell, BellRing, History, GitCompare, SlidersHorizontal, Search, Star, Send,
-  Plus, Pencil, Info,
+  Plus, Pencil, Info, Download,
 } from "lucide-react";
+import * as XLSX from "xlsx";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
 } from "recharts";
@@ -951,6 +952,60 @@ export default function Home() {
     }
   }, [screen]);
 
+  // ===== Export current screen results to Excel (.xlsx) =====
+  const [exporting, setExporting] = useState(false);
+  const exportToExcel = useCallback(() => {
+    if (!screen || screen.top10.length === 0) return;
+    setExporting(true);
+    try {
+      const r2 = (v: any) => (typeof v === "number" && !isNaN(v) ? Math.round(v * 100) / 100 : v);
+      const rows = screen.top10.map((s: any) => ({
+        Rank: s.rank ?? "",
+        Symbol: s.symbol ?? "",
+        Name: s.longName ?? "",
+        Sector: s.sector ?? "",
+        Industry: s.industry ?? "",
+        "Price (₹)": r2(s.currentPrice),
+        "Market Cap (₹ Cr)": r2(s.marketCapCr),
+        "Signal Score": s.signalScore ?? "",
+        "Momentum Score": s.momentumScore ?? "",
+        "Setup Type": s.setupType ?? "",
+        "Setup Grade": s.setupGrade ?? "",
+        "RSI (14)": r2(s.rsi14),
+        "50 DMA": r2(s.dma50),
+        "200 DMA": r2(s.dma200),
+        "20 DMA": r2(s.dma20),
+        "1W Return %": r2(s.ret1wPct),
+        "1M Return %": r2(s.ret1mPct),
+        "3M Return %": r2(s.ret3mPct),
+        "6M Return %": r2(s.ret6mPct),
+        "Volatility (ann %)": r2(s.annVolPct),
+        Sharpe: r2(s.sharpe),
+        "52W High": r2(s.high52w),
+        "52W Low": r2(s.low52w),
+        "% Below High": r2(s.pctBelowHigh),
+        Entry: r2(s.entryPrice),
+        Stop: r2(s.stopPrice),
+        "Target 1": r2(s.target1),
+        "Target 2": r2(s.target2),
+        "Risk/Reward": r2(s.riskReward),
+        "Avg Vol (30d)": r2(s.avgVolume30d),
+        "Last Date": s.lastDate ?? "",
+      }));
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws["!cols"] = Object.keys(rows[0]).map((k) => ({ wch: Math.max(k.length + 2, 12) }));
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Screen Results");
+      const date = new Date().toISOString().slice(0, 10);
+      XLSX.writeFile(wb, `momentum-screen-${date}.xlsx`);
+      toast({ title: "✅ Exported to Excel", description: `${rows.length} stocks → momentum-screen-${date}.xlsx` });
+    } catch (e: any) {
+      toast({ title: "Excel export failed", description: e.message, variant: "destructive" });
+    } finally {
+      setExporting(false);
+    }
+  }, [screen]);
+
   // ===== Screen History — snapshot full top 30 on every Run Screen =====
   type ScreenSnapshot = {
     date: string; mode: "momentum" | "bridge"; topN: number;
@@ -1490,6 +1545,13 @@ export default function Home() {
               <Button onClick={refreshPrices} disabled={refreshingPrices} size="sm" variant="outline" className="h-7 px-2.5 text-[11px] border-blue-300 text-blue-700 hover:bg-blue-50" title="Refresh live prices for all stocks without re-running the full screen">
                 {refreshingPrices ? <RefreshCw className="w-3 h-3 sm:mr-1 animate-spin" /> : <Activity className="w-3 h-3 sm:mr-1" />}
                 <span className="hidden sm:inline">{refreshingPrices ? "Refreshing…" : "Refresh Prices"}</span>
+              </Button>
+            )}
+            {/* Export to Excel — download current screen results as .xlsx */}
+            {screen && screen.top10.length > 0 && (
+              <Button onClick={exportToExcel} disabled={exporting} size="sm" variant="outline" className="h-7 px-2.5 text-[11px] border-amber-300 text-amber-700 hover:bg-amber-50" title="Export current screen results to Excel (.xlsx)">
+                {exporting ? <RefreshCw className="w-3 h-3 sm:mr-1 animate-spin" /> : <Download className="w-3 h-3 sm:mr-1" />}
+                <span className="hidden sm:inline">{exporting ? "Exporting…" : "Excel"}</span>
               </Button>
             )}
             {/* Top N selector — pick portfolio size (5/10/15/20/25/30 stocks) */}
