@@ -99,8 +99,15 @@ async function fetchNiftyViaKite(accessToken: string): Promise<Candle[] | null> 
 
 async function fetchNiftyViaYahoo(): Promise<Candle[] | null> {
   try {
-    const m = await batchFetchDailyCandles(["^NSEI"], "1y", 1);
-    const d = m.get("^NSEI");
+    // Race the Yahoo fetch against a hard 6s cap. On Vercel, Yahoo often blocks
+    // or hangs on serverless IPs; without this the regime call can take 27s+
+    // (Nifty) then another ~30s (breadth), blowing the 60s Hobby timeout → 502.
+    // Failing fast lets the route fall through to the CHOP fallback in <7s.
+    const result = await Promise.race([
+      batchFetchDailyCandles(["^NSEI"], "1y", 1),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
+    ]);
+    const d = result instanceof Map ? result.get("^NSEI") : null;
     if (d && d.candles.length >= 220) return d.candles;
   } catch (e: any) {
     console.error("[regime] Yahoo fetch failed:", e.message);
@@ -120,7 +127,12 @@ async function computeBreadthViaYahoo(): Promise<{ advancing: number; total: num
     "INDUSINDBK", "BAJAJ-AUTO", "SHRIRAMFIN",
   ];
   const breadthSymbols = BREADTH_SAMPLE.map((s) => `${s}.NS`);
-  const breadthMap = await batchFetchDailyCandles(breadthSymbols, "3mo", 2);
+    // Cap breadth at 12s — 47 symbols can be slow on Vercel; failing fast keeps
+    // the whole regime call under the 60s Hobby timeout.
+    const breadthMap = await Promise.race([
+      batchFetchDailyCandles(breadthSymbols, "3mo", 2),
+      new Promise<Map<string, any>>((resolve) => setTimeout(() => resolve(new Map()), 12000)),
+    ]);
   let advancing = 0;
   let total = 0;
   for (const [sym, data] of breadthMap.entries()) {
