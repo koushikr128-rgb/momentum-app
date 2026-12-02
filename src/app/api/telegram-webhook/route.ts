@@ -51,13 +51,13 @@ async function analyzeStock(symbol: string, botToken: string): Promise<string> {
   // 2. Try local Python (sandbox)
   if (!data && IS_SANDBOX) {
     try {
-      const { stdout: checkOut } = await execAsync(`python3 -c "import yfinance; print('OK')"`, { timeout: 10000 })
+      const { stdout: checkOut } = await execAsync(`/usr/bin/python3 -c "import yfinance; print('OK')"`, { timeout: 10000 })
         .catch(() => ({ stdout: "", stderr: "failed" }));
       if (!checkOut.includes("OK")) {
         await execAsync(`pip3 install yfinance curl_cffi pandas numpy --quiet`, { timeout: 120000 });
       }
       const scriptPath = path.join(process.cwd(), "scripts", "yfinance_backend.py");
-      const { stdout } = await execAsync(`python3 ${scriptPath} analyze ${symbol}`, { timeout: 25000, maxBuffer: 5 * 1024 * 1024 });
+      const { stdout } = await execAsync(`/usr/bin/python3 ${scriptPath} analyze ${symbol}`, { timeout: 25000, maxBuffer: 5 * 1024 * 1024 });
       data = JSON.parse(stdout);
     } catch (e: any) {
       return `❌ Could not analyze <b>${symbol}</b>. The stock may not exist or backend is unavailable.`;

@@ -54,7 +54,7 @@ async function fetchNiftyViaPython(): Promise<{
   if (!IS_SANDBOX) return null;
   try {
     const scriptPath = path.join(process.cwd(), "scripts", "yfinance_backend.py");
-    const { stdout, stderr } = await execAsync(`python3 ${scriptPath} nifty`, {
+    const { stdout, stderr } = await execAsync(`/usr/bin/python3 ${scriptPath} nifty`, {
       timeout: 25000,
       maxBuffer: 10 * 1024 * 1024,
       env: { ...process.env, PYTHONPATH: "/home/z/my-project/pylibs" },

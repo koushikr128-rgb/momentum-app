@@ -34,10 +34,10 @@ async function analyzeStock(symbol: string): Promise<string> {
   }
   if (!data && IS_SANDBOX) {
     try {
-      const { stdout: c } = await execAsync(`python3 -c "import yfinance; print('OK')"`, { timeout: 10000 }).catch(() => ({ stdout: "", stderr: "" }));
+      const { stdout: c } = await execAsync(`/usr/bin/python3 -c "import yfinance; print('OK')"`, { timeout: 10000 }).catch(() => ({ stdout: "", stderr: "" }));
       if (!c.includes("OK")) await execAsync(`pip3 install yfinance curl_cffi pandas numpy --quiet`, { timeout: 120000 });
       const sp = path.join(process.cwd(), "scripts", "yfinance_backend.py");
-      const { stdout } = await execAsync(`python3 ${sp} analyze ${symbol}`, { timeout: 25000, maxBuffer: 5 * 1024 * 1024 });
+      const { stdout } = await execAsync(`/usr/bin/python3 ${sp} analyze ${symbol}`, { timeout: 25000, maxBuffer: 5 * 1024 * 1024 });
       data = JSON.parse(stdout);
     } catch { return `❌ Could not analyze <b>${symbol}</b>. Try again in 30s.`; }
   }
