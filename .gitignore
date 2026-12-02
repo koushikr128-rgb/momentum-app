@@ -50,5 +50,17 @@ test
 prompt
 
 server.log
+
+# Python bytecode cache (never commit — auto-generated, bloats repo & clones)
+__pycache__/
+*.pyc
+
+# Misdirected dev-server log (a `> 3000` redirect; real logs go to dev.log)
+3000
+
+# Lockfile that makes Vercel pick bun (we use npm — package-lock.json only)
+bun.lock
+bun.lockb
+
 # Skills directory
 /skills/
