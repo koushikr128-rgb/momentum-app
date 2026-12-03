@@ -382,7 +382,7 @@ def cmd_screen(top_n: int = 10, filters: dict | None = None):
     for attempt in range(3):
         try:
             raw = yf.download(tickers, period="1y", group_by="ticker",
-                             threads=False, progress=False, auto_adjust=False)
+                             threads=True, progress=False, auto_adjust=False)
             # Check if we got meaningful data (not all NaN)
             if raw is not None and len(raw) > 100:
                 break
