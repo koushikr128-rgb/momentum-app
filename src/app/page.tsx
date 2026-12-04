@@ -2933,6 +2933,14 @@ function ScreenPanel({ screen, running, topN, filters, elapsedMs, prevScreenSymb
         va = stabilityData?.[a.symbol]?.smoothedScore ?? a.signalScore ?? 0;
         vb = stabilityData?.[b.symbol]?.smoothedScore ?? b.signalScore ?? 0;
       }
+      // Handle derived SL% (stop distance from current price)
+      if (sortCol === "slPct") {
+        const slPct = (s: any) => (s.currentPrice && s.stopPrice && s.currentPrice > 0)
+          ? ((s.currentPrice - s.stopPrice) / s.currentPrice) * 100
+          : 0;
+        va = slPct(a);
+        vb = slPct(b);
+      }
       if (typeof va === "string") va = va.localeCompare(vb as string);
       if (typeof vb === "string") return sortDir === "asc" ? (va as string).localeCompare(vb as string) : (vb as string).localeCompare(va as string);
       return sortDir === "asc" ? (va as number) - (vb as number) : (vb as number) - (va as number);
@@ -3234,7 +3242,7 @@ function ScreenPanel({ screen, running, topN, filters, elapsedMs, prevScreenSymb
                       <TableHead className="text-center cursor-pointer select-none hover:text-primary" onClick={() => toggleSort("hits")}>Hits <SortIcon col="hits" /></TableHead>
                       <TableHead className="text-center hidden lg:table-cell">Trend</TableHead>
                       <TableHead className="text-right hidden md:table-cell cursor-pointer select-none hover:text-primary" onClick={() => toggleSort("stopPrice")}>Stop (₹) <SortIcon col="stopPrice" /></TableHead>
-                      <TableHead className="text-right hidden md:table-cell">SL%</TableHead>
+                      <TableHead className="text-right hidden md:table-cell cursor-pointer select-none hover:text-primary" onClick={() => toggleSort("slPct")}>SL% <SortIcon col="slPct" /></TableHead>
                       <TableHead className="text-right hidden md:table-cell cursor-pointer select-none hover:text-primary" onClick={() => toggleSort("riskReward")}>R:R <SortIcon col="riskReward" /></TableHead>
                       <TableHead className="text-right hidden lg:table-cell cursor-pointer select-none hover:text-primary" onClick={() => toggleSort("volMult")}>Vol <SortIcon col="volMult" /></TableHead>
                     </>
