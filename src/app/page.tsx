@@ -3234,6 +3234,7 @@ function ScreenPanel({ screen, running, topN, filters, elapsedMs, prevScreenSymb
                       <TableHead className="text-center cursor-pointer select-none hover:text-primary" onClick={() => toggleSort("hits")}>Hits <SortIcon col="hits" /></TableHead>
                       <TableHead className="text-center hidden lg:table-cell">Trend</TableHead>
                       <TableHead className="text-right hidden md:table-cell cursor-pointer select-none hover:text-primary" onClick={() => toggleSort("stopPrice")}>Stop (₹) <SortIcon col="stopPrice" /></TableHead>
+                      <TableHead className="text-right hidden md:table-cell">SL%</TableHead>
                       <TableHead className="text-right hidden md:table-cell cursor-pointer select-none hover:text-primary" onClick={() => toggleSort("riskReward")}>R:R <SortIcon col="riskReward" /></TableHead>
                       <TableHead className="text-right hidden lg:table-cell cursor-pointer select-none hover:text-primary" onClick={() => toggleSort("volMult")}>Vol <SortIcon col="volMult" /></TableHead>
                     </>
@@ -3324,6 +3325,9 @@ function ScreenPanel({ screen, running, topN, filters, elapsedMs, prevScreenSymb
                           <Sparkline prices={sparklineData?.[s.symbol] || []} width={50} height={18} />
                         </TableCell>
                         <TableCell className="text-right hidden md:table-cell tabular-nums text-red-600 font-semibold">₹{fmt(s.stopPrice)}</TableCell>
+                        <TableCell className="text-right hidden md:table-cell tabular-nums text-red-600/80 font-semibold">
+                          {s.currentPrice && s.stopPrice ? `${(((s.currentPrice - s.stopPrice) / s.currentPrice) * 100).toFixed(1)}%` : "—"}
+                        </TableCell>
                         <TableCell className="text-right hidden md:table-cell tabular-nums">
                           <span className="text-[10px] font-semibold">{getRRForSetup(s.setupType, rrOverride ?? null).t2.toFixed(1)}:1</span>
                         </TableCell>
