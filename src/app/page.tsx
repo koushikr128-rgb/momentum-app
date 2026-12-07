@@ -18,7 +18,7 @@ import {
   Activity, ArrowDown, ArrowUp, RefreshCw, AlertTriangle,
   ShieldAlert, TrendingUp, TrendingDown, Gauge, Wallet, Target, Zap, Timer, Clock,
   Bell, BellRing, History, GitCompare, SlidersHorizontal, Search, Star, Send,
-  Plus, Pencil, Info, Download,
+  Plus, Pencil, Info, Download, Trash2,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import {
@@ -760,6 +760,18 @@ export default function Home() {
       toast({ title: "🔓 Partial Exit", description: `${pos.symbol} — exited ${exitShares}/${pos.shares} @ ₹${exitPrice.toFixed(2)}. P&L: ${pnlRupees >= 0 ? "+" : ""}₹${Math.round(pnlRupees).toLocaleString("en-IN")} (${pnlPct.toFixed(1)}%). ${remaining} shares remain.` });
       return prev.map(p => p.id === positionId ? { ...p, shares: remaining } : p);
     });
+  }, []);
+
+  // Delete a single closed trade from the journal
+  const deleteClosedTrade = useCallback((tradeId: string) => {
+    setClosedTrades(prev => prev.filter(t => t.id !== tradeId));
+    toast({ title: "🗑️ Trade deleted", description: "Removed from journal." });
+  }, []);
+
+  // Clear the entire trade journal
+  const clearClosedTrades = useCallback(() => {
+    setClosedTrades([]);
+    toast({ title: "Journal cleared", description: "All closed trades removed." });
   }, []);
 
   const isPositionOpen = useCallback((symbol: string) => {
@@ -1719,7 +1731,7 @@ export default function Home() {
         <Tabs value={tab} onValueChange={setTab} className="w-full mt-3">
           {/* ============================== Screen tab ============================== */}
           <TabsContent value="screen" className="mt-0 focus-visible:outline-none">
-            <ScreenPanel screen={screen} running={running === "screen"} topN={topN} filters={filters} elapsedMs={elapsedMs} prevScreenSymbols={prevScreenSymbols} changeHistory={changeHistory} onClearHistory={() => setChangeHistory([])} regime={regime} onAnalyze={(sym) => { setTab("analyze"); runAnalyze(sym); }} rrOverride={rrOverride} setRrOverride={setRrOverride} screenMode={screenMode} screenHistory={screenHistory} historySearchSymbol={historySearchSymbol} setHistorySearchSymbol={setHistorySearchSymbol} sparklineData={sparklineData} watchlist={watchlist} addToWatchlist={addToWatchlist} removeFromWatchlist={removeFromWatchlist} isInWatchlist={isInWatchlist} onAnalyzeWatchlist={(sym) => { setTab("analyze"); runAnalyze(sym); }} telegramConfig={telegramConfig} setTelegramConfig={setTelegramConfig} sendTelegramAlert={sendTelegramAlert} stabilityData={stabilityData} positions={positions} openPosition={openPosition} closePosition={closePosition} partialClosePosition={partialClosePosition} isPositionOpen={isPositionOpen} positionPrices={positionPrices} refreshPositionPrices={refreshPositionPrices} positionPricesLoading={positionPricesLoading} closedTrades={closedTrades} manualOpenPosition={manualOpenPosition} updatePosition={updatePosition} />
+            <ScreenPanel screen={screen} running={running === "screen"} topN={topN} filters={filters} elapsedMs={elapsedMs} prevScreenSymbols={prevScreenSymbols} changeHistory={changeHistory} onClearHistory={() => setChangeHistory([])} regime={regime} onAnalyze={(sym) => { setTab("analyze"); runAnalyze(sym); }} rrOverride={rrOverride} setRrOverride={setRrOverride} screenMode={screenMode} screenHistory={screenHistory} historySearchSymbol={historySearchSymbol} setHistorySearchSymbol={setHistorySearchSymbol} sparklineData={sparklineData} watchlist={watchlist} addToWatchlist={addToWatchlist} removeFromWatchlist={removeFromWatchlist} isInWatchlist={isInWatchlist} onAnalyzeWatchlist={(sym) => { setTab("analyze"); runAnalyze(sym); }} telegramConfig={telegramConfig} setTelegramConfig={setTelegramConfig} sendTelegramAlert={sendTelegramAlert} stabilityData={stabilityData} positions={positions} openPosition={openPosition} closePosition={closePosition} partialClosePosition={partialClosePosition} isPositionOpen={isPositionOpen} positionPrices={positionPrices} refreshPositionPrices={refreshPositionPrices} positionPricesLoading={positionPricesLoading} closedTrades={closedTrades} deleteClosedTrade={deleteClosedTrade} clearClosedTrades={clearClosedTrades} manualOpenPosition={manualOpenPosition} updatePosition={updatePosition} />
           </TabsContent>
 
           {/* ============================== Allocation tab ============================== */}
@@ -2908,7 +2920,7 @@ function StabilityBadge({ stability, smoothedScore }: { stability: string; smoot
 }
 
 /* ---------------------------------------------------------------- ScreenPanel */
-function ScreenPanel({ screen, running, topN, filters, elapsedMs, prevScreenSymbols, changeHistory, onClearHistory, regime, onAnalyze, rrOverride, setRrOverride, screenMode, screenHistory, historySearchSymbol, setHistorySearchSymbol, sparklineData, watchlist, addToWatchlist, removeFromWatchlist, isInWatchlist, onAnalyzeWatchlist, telegramConfig, setTelegramConfig, sendTelegramAlert, stabilityData, positions, openPosition, closePosition, partialClosePosition, isPositionOpen, positionPrices, refreshPositionPrices, positionPricesLoading, closedTrades, manualOpenPosition, updatePosition }: { screen: ScreenResponse | null; running: boolean; topN: number; filters: { rsiMin: number; mcapMin: number; volMin: number }; elapsedMs?: number; prevScreenSymbols?: string[] | null; changeHistory?: ScreenChange[]; onClearHistory?: () => void; regime?: RegimeState | null; onAnalyze?: (symbol: string) => void; rrOverride?: { t1: number; t2: number } | null; setRrOverride?: (v: { t1: number; t2: number } | null) => void; screenMode?: "momentum" | "bridge"; screenHistory?: any[]; historySearchSymbol?: string; setHistorySearchSymbol?: (v: string) => void; sparklineData?: Record<string, number[]>; watchlist?: any[]; addToWatchlist?: (stock: any) => void; removeFromWatchlist?: (symbol: string) => void; isInWatchlist?: (symbol: string) => boolean; onAnalyzeWatchlist?: (symbol: string) => void; telegramConfig?: { botToken: string; chatId: string; enabled: boolean }; setTelegramConfig?: (v: { botToken: string; chatId: string; enabled: boolean }) => void; sendTelegramAlert?: (message: string) => void; stabilityData?: Record<string, any>; positions?: Position[]; openPosition?: (stock: any) => void; closePosition?: (positionId: string, exitPrice: number, reason: string) => void; partialClosePosition?: (positionId: string, exitPrice: number, sharesToExit: number, reason: string) => void; isPositionOpen?: (symbol: string) => boolean; positionPrices?: Record<string, number>; refreshPositionPrices?: () => void; positionPricesLoading?: boolean; closedTrades?: ClosedTrade[]; manualOpenPosition?: (data: { symbol: string; entryPrice: number; shares: number; stopPrice?: number; target1?: number; target2?: number; setupType?: string }) => void; updatePosition?: (positionId: string, updates: Partial<Position>) => void }) {
+function ScreenPanel({ screen, running, topN, filters, elapsedMs, prevScreenSymbols, changeHistory, onClearHistory, regime, onAnalyze, rrOverride, setRrOverride, screenMode, screenHistory, historySearchSymbol, setHistorySearchSymbol, sparklineData, watchlist, addToWatchlist, removeFromWatchlist, isInWatchlist, onAnalyzeWatchlist, telegramConfig, setTelegramConfig, sendTelegramAlert, stabilityData, positions, openPosition, closePosition, partialClosePosition, isPositionOpen, positionPrices, refreshPositionPrices, positionPricesLoading, closedTrades, deleteClosedTrade, clearClosedTrades, manualOpenPosition, updatePosition }: { screen: ScreenResponse | null; running: boolean; topN: number; filters: { rsiMin: number; mcapMin: number; volMin: number }; elapsedMs?: number; prevScreenSymbols?: string[] | null; changeHistory?: ScreenChange[]; onClearHistory?: () => void; regime?: RegimeState | null; onAnalyze?: (symbol: string) => void; rrOverride?: { t1: number; t2: number } | null; setRrOverride?: (v: { t1: number; t2: number } | null) => void; screenMode?: "momentum" | "bridge"; screenHistory?: any[]; historySearchSymbol?: string; setHistorySearchSymbol?: (v: string) => void; sparklineData?: Record<string, number[]>; watchlist?: any[]; addToWatchlist?: (stock: any) => void; removeFromWatchlist?: (symbol: string) => void; isInWatchlist?: (symbol: string) => boolean; onAnalyzeWatchlist?: (symbol: string) => void; telegramConfig?: { botToken: string; chatId: string; enabled: boolean }; setTelegramConfig?: (v: { botToken: string; chatId: string; enabled: boolean }) => void; sendTelegramAlert?: (message: string) => void; stabilityData?: Record<string, any>; positions?: Position[]; openPosition?: (stock: any) => void; closePosition?: (positionId: string, exitPrice: number, reason: string) => void; partialClosePosition?: (positionId: string, exitPrice: number, sharesToExit: number, reason: string) => void; isPositionOpen?: (symbol: string) => boolean; positionPrices?: Record<string, number>; refreshPositionPrices?: () => void; positionPricesLoading?: boolean; closedTrades?: ClosedTrade[]; deleteClosedTrade?: (tradeId: string) => void; clearClosedTrades?: () => void; manualOpenPosition?: (data: { symbol: string; entryPrice: number; shares: number; stopPrice?: number; target1?: number; target2?: number; setupType?: string }) => void; updatePosition?: (positionId: string, updates: Partial<Position>) => void }) {
   // Column sort state
   const [sortCol, setSortCol] = useState<string>("");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
@@ -4110,6 +4122,11 @@ function TradeJournalCard({ closedTrades }: {
           <History className="w-4 h-4 text-primary" />
           📊 Trade Journal
           <Badge variant="secondary" className="text-[10px] tabular-nums h-5">{closedTrades.length}</Badge>
+          {clearClosedTrades && closedTrades.length > 0 && (
+            <Button variant="ghost" size="sm" className="ml-auto h-6 px-2 text-[10px] text-muted-foreground hover:text-red-600" onClick={() => { if (window.confirm("Clear the entire trade journal? All closed trades will be removed.")) clearClosedTrades(); }}>
+              <Trash2 className="w-3 h-3 mr-1" />Clear all
+            </Button>
+          )}
         </CardTitle>
         <CardDescription className="text-[10px] mt-0.5">
           Closed trade history · win rate · P&L · performance by setup type · saved in your browser
@@ -4163,6 +4180,7 @@ function TradeJournalCard({ closedTrades }: {
                     <TableHead className="text-[10px] text-right">P&L ₹</TableHead>
                     <TableHead className="text-[10px] text-right">P&L %</TableHead>
                     <TableHead className="text-[10px] text-center">Exit Reason</TableHead>
+                    <TableHead className="text-[10px] text-center w-10">Del</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -4192,6 +4210,13 @@ function TradeJournalCard({ closedTrades }: {
                           <span className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold ${exitReasonBadge[t.exitReason] || exitReasonBadge.Manual}`}>
                             {t.exitReason}
                           </span>
+                        </TableCell>
+                        <TableCell className="text-center">
+                          {deleteClosedTrade && (
+                            <Button variant="ghost" size="sm" className="h-6 w-6 p-0 text-muted-foreground hover:text-red-600" title="Delete trade" onClick={() => { if (window.confirm(`Delete ${t.symbol} trade from journal?`)) deleteClosedTrade(t.id); }}>
+                              <Trash2 className="w-3 h-3" />
+                            </Button>
+                          )}
                         </TableCell>
                       </TableRow>
                     );
