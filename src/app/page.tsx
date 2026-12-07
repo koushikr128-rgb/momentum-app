@@ -2953,9 +2953,17 @@ function ScreenPanel({ screen, running, topN, filters, elapsedMs, prevScreenSymb
         va = slPct(a);
         vb = slPct(b);
       }
-      if (typeof va === "string") va = va.localeCompare(vb as string);
-      if (typeof vb === "string") return sortDir === "asc" ? (va as string).localeCompare(vb as string) : (vb as string).localeCompare(va as string);
-      return sortDir === "asc" ? (va as number) - (vb as number) : (vb as number) - (va as number);
+      // String compare (symbol, setupType, etc.) — coerce both to string so a
+      // missing/undefined field doesn't throw. Never reassign va to a number.
+      if (typeof va === "string" || typeof vb === "string") {
+        const sa = String(va ?? "");
+        const sb = String(vb ?? "");
+        return sortDir === "asc" ? sa.localeCompare(sb) : sb.localeCompare(sa);
+      }
+      // Numeric compare
+      const na = Number(va) || 0;
+      const nb = Number(vb) || 0;
+      return sortDir === "asc" ? na - nb : nb - na;
     });
     return sorted;
   };
