@@ -419,6 +419,15 @@ def cmd_screen(top_n: int = 10, filters: dict | None = None):
         m = compute_metrics(sym, df)
         if m:
             metrics.append(m)
+    # Persist latest closes for refresh-prices (avoids Yahoo rate-limiting on position LTP)
+    try:
+        _prices = {m["symbol"]: {"price": float(m["currentPrice"]), "date": str(m.get("lastDate", ""))}
+                   for m in metrics if m.get("currentPrice")}
+        with open("/home/z/my-project/data/latest_prices.json", "w") as _pf:
+            json.dump({"prices": _prices, "updatedAt": pd.Timestamp.now(tz="UTC").isoformat(),
+                       "count": len(_prices)}, _pf)
+    except Exception:
+        pass
     # Technical + volume filter — now parameterized
     passed_tech = [m for m in metrics
                    if m["currentPrice"] > m["dma200"]

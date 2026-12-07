@@ -44,6 +44,31 @@ export async function POST(req: Request) {
       }
     }
 
+    // 1b. Try cached prices from the last screen scan (instant, immune to Yahoo rate-limiting)
+    if (Object.keys(updatedPrices).length === 0) {
+      try {
+        const fs = await import("fs/promises");
+        const cachePath = path.join(process.cwd(), "data", "latest_prices.json");
+        const cacheRaw = await fs.readFile(cachePath, "utf-8");
+        const cache = JSON.parse(cacheRaw);
+        const cachedPrices = cache.prices || {};
+        for (const sym of symbols) {
+          const entry = cachedPrices[sym];
+          if (entry && typeof entry.price === "number") {
+            const stock = stocks.find((s: any) => s.symbol === sym);
+            const oldPrice = stock?.currentPrice || 0;
+            const changePct = oldPrice > 0 ? ((entry.price - oldPrice) / oldPrice) * 100 : 0;
+            updatedPrices[sym] = { price: entry.price, changePct, source: "cache" };
+          }
+        }
+        if (Object.keys(updatedPrices).length > 0) {
+          return NextResponse.json({ prices: updatedPrices, source: "cache", refreshedAt: cache.updatedAt || new Date().toISOString() });
+        }
+      } catch (e: any) {
+        console.error("[refresh-prices] cache read failed:", e.message);
+      }
+    }
+
     // 2. Try Python yfinance (sandbox only — bypasses Yahoo rate-limiting)
     if (IS_SANDBOX) {
       try {
