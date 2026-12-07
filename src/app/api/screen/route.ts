@@ -51,11 +51,39 @@ export async function GET(req: Request) {
   const cached = cache.get(cacheKey);
   const cacheAge = cached ? Date.now() - cached.ts : Infinity;
 
-  // SYNC MODE (?sync=1): explicit Refresh button — do a synchronous live scan
-  // and WAIT for fresh data. No background refresh, no stale serve. The user
-  // sees a "Refreshing..." spinner until today's data is ready (~105s).
+  // SYNC MODE (?sync=1): explicit Refresh button.
+  // NON-BLOCKING: if any cached/published data exists, return it instantly and
+  // refresh in the background — avoids gateway/proxy timeouts on the 35-49s
+  // scan (the #1 cause of "Screen Failed"). Only block (synchronous scan) on
+  // the very first load when no data exists yet.
   const sync = url.searchParams.get("sync") === "1";
   if (sync) {
+    const existing = cached?.data ?? lastSuccessful?.data;
+    if (existing) {
+      triggerBackgroundRefresh();
+      return NextResponse.json({
+        ...(existing as object),
+        cached: true, refreshing: true,
+        cacheAge: cached ? cacheAge : (lastSuccessful ? Date.now() - lastSuccessful.ts : 0),
+        elapsedMs: Date.now() - start,
+        topN, filters: { rsiMin, mcapMin, volMin },
+        warning: "Refreshing in background — fresh data appears shortly.",
+      });
+    }
+    // First-ever load: try fast published fallback, else synchronous scan
+    const published = await tryPublishedScreen(topN, start);
+    if (published) {
+      cache.set(cacheKey, { data: published, ts: Date.now() });
+      lastSuccessful = { data: published, ts: Date.now() };
+      triggerBackgroundRefresh();
+      return NextResponse.json({
+        ...published, refreshing: true,
+        elapsedMs: Date.now() - start,
+        topN, filters: { rsiMin, mcapMin, volMin },
+        warning: "Refreshing in background — fresh data appears shortly.",
+      });
+    }
+    // No data anywhere — block on synchronous scan (first load only)
     let result: any = null;
     if (IS_SANDBOX) result = await tryLocalPython(topN, rsiMin, mcapMin, volMin, start);
     if (!result) result = await tryPublishedScreen(topN, start);
@@ -65,21 +93,11 @@ export async function GET(req: Request) {
     if (result) {
       cache.set(cacheKey, { data: result, ts: Date.now() });
       lastSuccessful = { data: result, ts: Date.now() };
-      console.log(`[screen] sync scan done in ${Date.now() - start}ms`);
+      console.log(`[screen] sync (first-load) scan done in ${Date.now() - start}ms`);
       return NextResponse.json({
         ...result, sync: true,
         elapsedMs: Date.now() - start,
         topN, filters: { rsiMin, mcapMin, volMin },
-      });
-    }
-    // Sync scan failed all backends — fall back to cache if available (don't hard-fail)
-    if (cached) {
-      return NextResponse.json({
-        ...(cached.data as object),
-        cached: true, stale: true, cacheAge,
-        elapsedMs: Date.now() - start,
-        topN, filters: { rsiMin, mcapMin, volMin },
-        warning: "Live scan failed — showing last cached data.",
       });
     }
     return NextResponse.json({
@@ -93,7 +111,7 @@ export async function GET(req: Request) {
 
   // Kick off a non-blocking background refresh (90s scan) if one isn't already
   // running for this key. Updates the cache when it completes; the caller never waits.
-  const triggerBackgroundRefresh = () => {
+  function triggerBackgroundRefresh() {
     if (refreshing && refreshingKey === cacheKey) return; // already refreshing this key
     refreshingKey = cacheKey;
     refreshing = (async () => {
@@ -119,7 +137,7 @@ export async function GET(req: Request) {
         refreshingKey = null;
       }
     })();
-  };
+  }
 
   // 1. Fresh cache hit → return instantly
   if (cached && cacheAge < CACHE_TTL_MS) {

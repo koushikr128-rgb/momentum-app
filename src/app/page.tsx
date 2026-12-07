@@ -500,7 +500,7 @@ export default function Home() {
       setAllocDirty(true);
       if (!silent) {
         if (data.refreshing) {
-          toast({ title: "📡 Refreshing in background", description: "Showing cached data — fresh scan runs in the background and appears automatically in ~90s." });
+          toast({ title: "📡 Refreshing in background", description: "Showing cached data — fresh scan runs in the background and appears automatically in ~45s." });
         } else if (data.error) {
           toast({ title: "Screen failed — Yahoo rate-limited", description: data.error.slice(0, 100), variant: "destructive" });
         } else if (data.warning) {
@@ -534,9 +534,9 @@ export default function Home() {
     bgPollRef.current = setTimeout(() => {
       bgPollRef.current = null;
       runScreen(true);
-    }, 90000);
+    }, 45000);
     return () => { if (bgPollRef.current) { clearTimeout(bgPollRef.current); bgPollRef.current = null; } };
-  }, [screen?.refreshing, runScreen]);
+  }, [screen, runScreen]);
 
   // On mount: restore last screen from localStorage (shows instantly, no blank
   // page), THEN auto-fetch fresh data via the silent cache/published path (fast —
