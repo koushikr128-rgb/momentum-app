@@ -3424,6 +3424,8 @@ function ScreenPanel({ screen, running, topN, filters, elapsedMs, prevScreenSymb
       {/* Trade Journal — closed trade history + win rate by setup */}
       <TradeJournalCard
         closedTrades={closedTrades || []}
+        deleteClosedTrade={deleteClosedTrade}
+        clearClosedTrades={clearClosedTrades}
       />
 
       {/* Watchlist — starred stocks, persisted in localStorage */}
@@ -4095,8 +4097,10 @@ function PositionsCard({ positions, positionPrices, onRefreshPrices, refreshing,
 }
 
 /* ---------------------------------------------------------------- TradeJournalCard */
-function TradeJournalCard({ closedTrades }: {
+function TradeJournalCard({ closedTrades, deleteClosedTrade, clearClosedTrades }: {
   closedTrades: ClosedTrade[];
+  deleteClosedTrade?: (tradeId: string) => void;
+  clearClosedTrades?: () => void;
 }) {
   // Summary stats
   const totalTrades = closedTrades.length;
