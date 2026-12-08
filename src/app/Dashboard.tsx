@@ -18,7 +18,7 @@ import {
   Activity, ArrowDown, ArrowUp, RefreshCw, AlertTriangle,
   ShieldAlert, TrendingUp, TrendingDown, Gauge, Wallet, Target, Zap, Timer, Clock,
   Bell, BellRing, History, GitCompare, SlidersHorizontal, Search, Star, Send,
-  Plus, Pencil, Info, Download, Trash2,
+  Plus, Pencil, Info, Download, Upload, Trash2, Database,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import {
@@ -786,6 +786,74 @@ export default function Home() {
     toast({ title: "Journal cleared", description: "All closed trades removed." });
   }, []);
 
+  // ===== Data backup: export all localStorage state to a JSON file + import to restore =====
+  // Backstop against the data-loss class of bug fixed above (save-overwrite-on-mount +
+  // render throw). The user keeps a local file they control; import restores everything.
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const BACKUP_KEYS = [
+    "nifty_positions", "nifty_closed_trades", "nifty_watchlist", "nifty_telegram",
+    "nifty_screen_history", "nifty_change_history", "nifty_held_stocks", "nifty_last_screen",
+  ];
+
+  const exportBackup = useCallback(() => {
+    try {
+      const data: Record<string, unknown> = {};
+      for (const k of BACKUP_KEYS) {
+        const raw = localStorage.getItem(k);
+        if (raw != null) {
+          try { data[k] = JSON.parse(raw); } catch { data[k] = raw; }
+        }
+      }
+      const payload = {
+        __app: "nifty-momentum-tracker",
+        __version: 1,
+        __exportedAt: new Date().toISOString(),
+        data,
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `nifty-dashboard-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      const counts = Object.keys(data).map(k => `${k.replace("nifty_", "")}=${Array.isArray(data[k]) ? data[k].length : "ok"}`).join(", ");
+      toast({ title: "Backup exported", description: counts || "No data found in browser storage." });
+    } catch {
+      toast({ title: "Export failed", description: "Could not read browser storage.", variant: "destructive" });
+    }
+  }, []);
+
+  const importBackup = useCallback((file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        // accept either wrapped payload {__app, data} or a raw {nifty_*: ...} object
+        const data: Record<string, unknown> = parsed?.__app === "nifty-momentum-tracker" && parsed?.data
+          ? parsed.data
+          : parsed;
+        if (!data || typeof data !== "object") throw new Error("invalid");
+        let restored = 0;
+        for (const k of BACKUP_KEYS) {
+          if (data[k] !== undefined) {
+            localStorage.setItem(k, typeof data[k] === "string" ? data[k] : JSON.stringify(data[k]));
+            restored++;
+          }
+        }
+        if (restored === 0) throw new Error("no keys");
+        toast({ title: "Backup imported", description: `${restored} data set(s) restored. Reloading…` });
+        setTimeout(() => window.location.reload(), 800);
+      } catch {
+        toast({ title: "Import failed", description: "File is not a valid backup JSON.", variant: "destructive" });
+      }
+    };
+    reader.onerror = () => toast({ title: "Import failed", description: "Could not read the file.", variant: "destructive" });
+    reader.readAsText(file);
+  }, []);
+
   const isPositionOpen = useCallback((symbol: string) => {
     return positions.some(p => p.symbol === symbol);
   }, [positions]);
@@ -1493,6 +1561,47 @@ export default function Home() {
               </svg>
               <span className="hidden sm:inline">Zerodha</span>
             </Button>
+            {/* Data backup: export/import all localStorage state to a JSON file you control */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) importBackup(f);
+                e.target.value = "";
+              }}
+            />
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className="h-7 px-2 text-[11px] gap-1">
+                  <Database className="w-3 h-3" />
+                  <span className="hidden sm:inline">Data</span>
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-72" align="end">
+                <div className="space-y-3">
+                  <div>
+                    <p className="text-sm font-medium">Backup &amp; restore</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      Save everything in this browser — positions, trades, watchlist, Telegram config, screen history — to a JSON file you control, or restore from a previous backup.
+                    </p>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Button size="sm" className="h-8 justify-start" onClick={exportBackup}>
+                      <Download className="w-3.5 h-3.5 mr-2" /> Export backup
+                    </Button>
+                    <Button size="sm" variant="outline" className="h-8 justify-start" onClick={() => fileInputRef.current?.click()}>
+                      <Upload className="w-3.5 h-3.5 mr-2" /> Import backup
+                    </Button>
+                  </div>
+                  <p className="text-[10px] text-muted-foreground pt-1 border-t border-border/40">
+                    Tip: export after each trading session. Import overwrites current data and reloads the page.
+                  </p>
+                </div>
+              </PopoverContent>
+            </Popover>
             <Popover>
               <PopoverTrigger asChild>
                 <Button variant={autoRefreshOn ? "default" : "outline"} size="sm" className="h-7 px-2 text-[11px]">
