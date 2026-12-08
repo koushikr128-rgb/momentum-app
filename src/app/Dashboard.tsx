@@ -20,6 +20,7 @@ import {
   Bell, BellRing, History, GitCompare, SlidersHorizontal, Search, Star, Send,
   Plus, Pencil, Info, Download, Upload, Trash2, Database,
 } from "lucide-react";
+import { ErrorBoundary } from "./ErrorBoundary";
 import * as XLSX from "xlsx";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ReferenceLine,
@@ -574,13 +575,13 @@ export default function Home() {
   };
   const [watchlist, setWatchlist] = useState<WatchlistItem[]>([]);
 
-  // Load watchlist from localStorage on mount
+  // Load watchlist from localStorage on mount (sanitize: drop null/non-object)
   useEffect(() => {
     try {
       const stored = localStorage.getItem("nifty_watchlist");
       if (stored) {
         const parsed = JSON.parse(stored);
-        if (Array.isArray(parsed)) setWatchlist(parsed);
+        if (Array.isArray(parsed)) setWatchlist(parsed.filter((w: any) => w && typeof w === "object" && typeof w.symbol === "string"));
       }
     } catch {}
   }, []);
@@ -619,13 +620,22 @@ export default function Home() {
   const [closedTrades, setClosedTrades] = useState<ClosedTrade[]>([]);
   const [positionPrices, setPositionPrices] = useState<Record<string, number>>({});
 
-  // Load positions + closed trades from localStorage on mount
+  // Load positions + closed trades from localStorage on mount.
+  // Sanitize each entry: a null/non-object record (corruption, schema drift,
+  // a bad manual import) would throw inside positions.map((p) => p.symbol)
+  // during render. Drop such entries instead of crashing the panel.
   useEffect(() => {
     try {
       const sp = localStorage.getItem("nifty_positions");
-      if (sp) { const parsed = JSON.parse(sp); if (Array.isArray(parsed)) setPositions(parsed); }
+      if (sp) {
+        const parsed = JSON.parse(sp);
+        if (Array.isArray(parsed)) setPositions(parsed.filter((p: any) => p && typeof p === "object" && typeof p.symbol === "string"));
+      }
       const sc = localStorage.getItem("nifty_closed_trades");
-      if (sc) { const parsed = JSON.parse(sc); if (Array.isArray(parsed)) setClosedTrades(parsed); }
+      if (sc) {
+        const parsed = JSON.parse(sc);
+        if (Array.isArray(parsed)) setClosedTrades(parsed.filter((t: any) => t && typeof t === "object" && typeof t.symbol === "string"));
+      }
     } catch {}
     setHydrated(true); // mark hydration complete — save effects may now persist
   }, []);
@@ -1854,11 +1864,14 @@ export default function Home() {
         <Tabs value={tab} onValueChange={setTab} className="w-full mt-3">
           {/* ============================== Screen tab ============================== */}
           <TabsContent value="screen" className="mt-0 focus-visible:outline-none">
+            <ErrorBoundary label="Screen panel">
             <ScreenPanel screen={screen} running={running === "screen"} topN={topN} filters={filters} elapsedMs={elapsedMs} prevScreenSymbols={prevScreenSymbols} changeHistory={changeHistory} onClearHistory={() => setChangeHistory([])} regime={regime} onAnalyze={(sym) => { setTab("analyze"); runAnalyze(sym); }} rrOverride={rrOverride} setRrOverride={setRrOverride} screenMode={screenMode} screenHistory={screenHistory} historySearchSymbol={historySearchSymbol} setHistorySearchSymbol={setHistorySearchSymbol} sparklineData={sparklineData} watchlist={watchlist} addToWatchlist={addToWatchlist} removeFromWatchlist={removeFromWatchlist} isInWatchlist={isInWatchlist} onAnalyzeWatchlist={(sym) => { setTab("analyze"); runAnalyze(sym); }} telegramConfig={telegramConfig} setTelegramConfig={setTelegramConfig} sendTelegramAlert={sendTelegramAlert} stabilityData={stabilityData} positions={positions} openPosition={openPosition} closePosition={closePosition} partialClosePosition={partialClosePosition} isPositionOpen={isPositionOpen} positionPrices={positionPrices} refreshPositionPrices={refreshPositionPrices} positionPricesLoading={positionPricesLoading} closedTrades={closedTrades} deleteClosedTrade={deleteClosedTrade} clearClosedTrades={clearClosedTrades} manualOpenPosition={manualOpenPosition} updatePosition={updatePosition} />
+            </ErrorBoundary>
           </TabsContent>
 
           {/* ============================== Allocation tab ============================== */}
           <TabsContent value="alloc">
+            <ErrorBoundary label="Allocation panel">
             <AllocationPanel
               screen={screen}
               alloc={alloc}
@@ -1874,10 +1887,12 @@ export default function Home() {
               runRebalance={runRebalance}
               rebalanceRunning={rebalanceRunning}
             />
+            </ErrorBoundary>
           </TabsContent>
 
           {/* ============================== Analyze tab ============================== */}
           <TabsContent value="analyze" className="mt-0 focus-visible:outline-none">
+            <ErrorBoundary label="Analyze panel">
             <AnalyzePanel
               input={analyzeInput}
               setInput={setAnalyzeInput}
@@ -1891,25 +1906,33 @@ export default function Home() {
               rrOverride={rrOverride}
               setRrOverride={setRrOverride}
             />
+            </ErrorBoundary>
           </TabsContent>
 
           {/* ============================== Stop-Loss tab ============================== */}
           <TabsContent value="stops">
+            <ErrorBoundary label="Stop-Loss panel">
             <StopLossPanel stops={stops} running={running === "stops"} onRefresh={runStops} hasAlloc={!!alloc} onGoToAlloc={() => setTab("alloc")} />
+            </ErrorBoundary>
           </TabsContent>
 
           {/* ============================== Stress tab ============================== */}
           <TabsContent value="stress">
+            <ErrorBoundary label="Stress panel">
             <StressPanel stress={stress} onRun={runStress} hasAlloc={!!alloc} onGoToAlloc={() => setTab("alloc")} />
+            </ErrorBoundary>
           </TabsContent>
 
           {/* ============================== Backtest tab ============================== */}
           <TabsContent value="backtest">
+            <ErrorBoundary label="Backtest panel">
             <BacktestPanel backtest={backtest} running={backtestRunning} onRun={runBacktest} />
+            </ErrorBoundary>
           </TabsContent>
 
           {/* ============================== Risk tab ============================== */}
           <TabsContent value="risk">
+            <ErrorBoundary label="Risk panel">
             <RiskPanel
               correlation={correlation}
               running={correlationRunning}
@@ -1917,6 +1940,7 @@ export default function Home() {
               hasAlloc={!!alloc}
               onGoToAlloc={() => setTab("alloc")}
             />
+            </ErrorBoundary>
           </TabsContent>
         </Tabs>
       </main>
