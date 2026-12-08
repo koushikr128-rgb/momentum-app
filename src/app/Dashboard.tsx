@@ -218,6 +218,13 @@ export default function Home() {
   const [tab, setTab] = useState("screen");
   const [running, setRunning] = useState<"screen" | "stops" | null>(null);
 
+  // Hydration guard: false until the mount load effect has read localStorage
+  // into state. All persistence (save) effects below check `if (!hydrated) return`
+  // so they never overwrite saved data with the initial empty [] state on mount.
+  // Without this, a render throw (e.g. a bug in a panel) aborts the re-render
+  // that would have written the loaded data back — permanently losing it.
+  const [hydrated, setHydrated] = useState(false);
+
   const [screen, setScreen] = useState<ScreenResponse | null>(null);
   const [prevScreenSymbols, setPrevScreenSymbols] = useState<string[] | null>(null);
   const [changeHistory, setChangeHistory] = useState<ScreenChange[]>([]);
@@ -578,10 +585,11 @@ export default function Home() {
     } catch {}
   }, []);
 
-  // Save watchlist to localStorage whenever it changes
+  // Save watchlist to localStorage whenever it changes (skip until hydrated)
   useEffect(() => {
+    if (!hydrated) return;
     try { localStorage.setItem("nifty_watchlist", JSON.stringify(watchlist)); } catch {}
-  }, [watchlist]);
+  }, [watchlist, hydrated]);
 
   const addToWatchlist = useCallback((stock: any) => {
     setWatchlist(prev => {
@@ -619,15 +627,19 @@ export default function Home() {
       const sc = localStorage.getItem("nifty_closed_trades");
       if (sc) { const parsed = JSON.parse(sc); if (Array.isArray(parsed)) setClosedTrades(parsed); }
     } catch {}
+    setHydrated(true); // mark hydration complete — save effects may now persist
   }, []);
 
-  // Persist positions + closed trades on change
+  // Persist positions + closed trades on change (skip until hydrated, else the
+  // initial [] state overwrites saved data before the load effect's setState applies)
   useEffect(() => {
+    if (!hydrated) return;
     try { localStorage.setItem("nifty_positions", JSON.stringify(positions)); } catch {}
-  }, [positions]);
+  }, [positions, hydrated]);
   useEffect(() => {
+    if (!hydrated) return;
     try { localStorage.setItem("nifty_closed_trades", JSON.stringify(closedTrades)); } catch {}
-  }, [closedTrades]);
+  }, [closedTrades, hydrated]);
 
   const openPosition = useCallback((stock: any) => {
     // Auto-log: entry=currentPrice, stop=stopPrice, targets from R:R presets
@@ -827,8 +839,9 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (!hydrated) return;
     try { localStorage.setItem("nifty_telegram", JSON.stringify(telegramConfig)); } catch {}
-  }, [telegramConfig]);
+  }, [telegramConfig, hydrated]);
 
   const sendTelegramAlert = useCallback(async (message: string) => {
     if (!telegramConfig.enabled || !telegramConfig.botToken || !telegramConfig.chatId) return;
@@ -1040,8 +1053,9 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (!hydrated) return;
     try { localStorage.setItem("nifty_screen_history", JSON.stringify(screenHistory.slice(-200))); } catch {}
-  }, [screenHistory]);
+  }, [screenHistory, hydrated]);
 
   useEffect(() => {
     if (screen?.top10?.length > 0 && screen.runAt) {
@@ -1102,8 +1116,8 @@ export default function Home() {
     return result;
   }, [screen?.runAt, screenHistory]);
 
-  useEffect(() => { try { localStorage.setItem("nifty_held_stocks", JSON.stringify(heldStocks)); } catch {} }, [heldStocks]);
-  useEffect(() => { try { localStorage.setItem("nifty_change_history", JSON.stringify(changeHistory.slice(-20))); } catch {} }, [changeHistory]);
+  useEffect(() => { if (!hydrated) return; try { localStorage.setItem("nifty_held_stocks", JSON.stringify(heldStocks)); } catch {} }, [heldStocks, hydrated]);
+  useEffect(() => { if (!hydrated) return; try { localStorage.setItem("nifty_change_history", JSON.stringify(changeHistory.slice(-20))); } catch {} }, [changeHistory, hydrated]);
 
   const runAllocation = useCallback(async (silent = false, modeOverride?: "risk-parity" | "momentum") => {
     if (!screen) return;
