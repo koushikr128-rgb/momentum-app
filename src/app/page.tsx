@@ -4106,9 +4106,9 @@ function TradeJournalCard({ closedTrades, deleteClosedTrade, clearClosedTrades }
   const totalTrades = closedTrades.length;
   const winners = closedTrades.filter(t => t.pnlRupees > 0).length;
   const winRate = totalTrades > 0 ? (winners / totalTrades) * 100 : 0;
-  const totalPnl = closedTrades.reduce((a, t) => a + t.pnlRupees, 0);
+  const totalPnl = closedTrades.reduce((a, t) => a + (t.pnlRupees || 0), 0);
   const avgHoldDays = totalTrades > 0
-    ? closedTrades.reduce((a, t) => a + t.holdDays, 0) / totalTrades
+    ? closedTrades.reduce((a, t) => a + (t.holdDays || 0), 0) / totalTrades
     : 0;
 
   // Win rate by setup
@@ -4209,14 +4209,14 @@ function TradeJournalCard({ closedTrades, deleteClosedTrade, clearClosedTrades }
                         </TableCell>
                         <TableCell className="text-[10px] tabular-nums text-muted-foreground">{fmtISTDate(t.entryDate)}</TableCell>
                         <TableCell className="text-[10px] tabular-nums text-muted-foreground">{fmtISTDate(t.exitDate)}</TableCell>
-                        <TableCell className="text-right tabular-nums text-[10px]">{t.holdDays}</TableCell>
+                        <TableCell className="text-right tabular-nums text-[10px]">{t.holdDays ?? 0}</TableCell>
                         <TableCell className="text-right tabular-nums text-[10px]">{fmt(t.entryPrice)}</TableCell>
                         <TableCell className="text-right tabular-nums text-[10px]">{fmt(t.exitPrice)}</TableCell>
                         <TableCell className={`text-right tabular-nums text-[10px] font-semibold ${pnlPos ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
-                          {pnlPos ? "+" : "−"}₹{Math.abs(Math.round(t.pnlRupees)).toLocaleString("en-IN")}
+                          {pnlPos ? "+" : "−"}₹{Math.abs(Math.round(t.pnlRupees || 0)).toLocaleString("en-IN")}
                         </TableCell>
                         <TableCell className={`text-right tabular-nums text-[10px] font-semibold ${pnlPos ? "text-emerald-600 dark:text-emerald-400" : "text-red-600 dark:text-red-400"}`}>
-                          {pnlPos ? "+" : ""}{t.pnlPct.toFixed(2)}%
+                          {pnlPos ? "+" : ""}{(Number(t.pnlPct) || 0).toFixed(2)}%
                         </TableCell>
                         <TableCell className="text-center">
                           <span className={`inline-flex items-center px-1.5 py-0.5 rounded-md text-[9px] font-bold ${exitReasonBadge[t.exitReason] || exitReasonBadge.Manual}`}>
