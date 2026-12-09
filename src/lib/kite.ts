@@ -14,9 +14,11 @@ const KITE_LOGIN_URL = "https://kite.zerodha.com/connect/login";
 // API credentials — stored in .env on Vercel, hardcoded for sandbox
 const API_KEY = process.env.KITE_API_KEY || "mrotfrt78mmjv00p";
 const API_SECRET = process.env.KITE_API_SECRET || "7rqlb307keo1wj5fgl5io3s1wbziyrsk";
-export const REDIRECT_URI =
-  process.env.KITE_REDIRECT_URI ||
-  "https://preview-1fd75aa3-09a0-4ed0-80d6-1be7478b89a2.space-z.ai/api/zerodha/callback";
+// The OAuth redirect URL is configured in the Zerodha developer portal (Kite v3 doesn't
+// accept it as a login parameter), so this constant is reference-only. The
+// /api/zerodha/callback route derives the origin dynamically from request headers and
+// works on any domain. Set KITE_REDIRECT_URI only if you need this value somewhere.
+export const REDIRECT_URI = process.env.KITE_REDIRECT_URI || "";
 
 /**
  * Generate the Kite login URL for OAuth redirect.

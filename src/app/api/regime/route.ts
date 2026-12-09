@@ -15,6 +15,7 @@ import type { Candle } from "@/lib/yahoo";
 import { exec } from "child_process";
 import { promisify } from "util";
 import path from "path";
+import fs from "fs";
 
 const execAsync = promisify(exec);
 
@@ -50,14 +51,17 @@ async function fetchNiftyViaPython(): Promise<{
     return null;
   }
 
-  // 2. Local Python (sandbox only)
-  if (!IS_SANDBOX) return null;
+  // 2. Local Python (sandbox only — needs the vendored yfinance deps on disk).
+  //    Skip instantly on cloud deploys where the script/pylibs don't exist.
+  const pyScript = path.join(process.cwd(), "scripts", "yfinance_backend.py");
+  const pyLibs = path.join(process.cwd(), "pylibs");
+  if (!IS_SANDBOX || !fs.existsSync(pyScript) || !fs.existsSync(pyLibs)) return null;
   try {
-    const scriptPath = path.join(process.cwd(), "scripts", "yfinance_backend.py");
-    const { stdout, stderr } = await execAsync(`/usr/bin/python3 ${scriptPath} nifty`, {
+    const python = process.env.PYTHON || "python3";
+    const { stdout, stderr } = await execAsync(`${python} ${pyScript} nifty`, {
       timeout: 25000,
       maxBuffer: 10 * 1024 * 1024,
-      env: { ...process.env, PYTHONPATH: "/home/z/my-project/pylibs" },
+      env: { ...process.env, PYTHONPATH: pyLibs },
     });
     if (stderr) console.error("[regime] Python stderr:", stderr.slice(0, 200));
     const data = JSON.parse(stdout);

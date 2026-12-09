@@ -7,6 +7,8 @@
 import { NextResponse } from "next/server";
 import { execFile } from "child_process";
 import { promisify } from "util";
+import path from "path";
+import fs from "fs";
 import { dedupUniverse } from "@/lib/universe";
 import { batchFetchDailyCandles } from "@/lib/yahoo";
 import { fetchBatchQuotes } from "@/lib/yahoo-batch";
@@ -19,10 +21,15 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 180; // allow synchronous ~105s scan for ?sync=1 (explicit Refresh)
 
-const PYTHON = "/usr/bin/python3";
-const SCRIPT = "/home/z/my-project/scripts/yfinance_backend.py";
-// yfinance + deps installed to a project-local dir that survives sandbox recycles
-const PY_ENV = { ...process.env, PYTHONPATH: "/home/z/my-project/pylibs" };
+// Portable Python locations (resolve relative to the app root, never hardcoded).
+// On cloud deploys (Vercel/ZCode) the script or pylibs won't exist — tryLocalPython
+// detects that and skips immediately instead of wasting a 10s timeout + a failed pip install.
+const PYTHON = process.env.PYTHON || "python3";
+const SCRIPT = path.join(process.cwd(), "scripts", "yfinance_backend.py");
+const PY_LIBS = path.join(process.cwd(), "pylibs");
+const PY_ENV = { ...process.env, PYTHONPATH: PY_LIBS };
+// True only when the Python backend + its vendored deps actually exist on this machine.
+const LOCAL_PYTHON_READY = fs.existsSync(SCRIPT) && fs.existsSync(PY_LIBS);
 
 // Render Python backend URL (set as env var on Vercel)
 const RENDER_URL = process.env.RENDER_URL || "";
@@ -279,6 +286,9 @@ async function tryRenderBackend(topN: number, rsiMin: number, mcapMin: number, v
 }
 
 async function tryLocalPython(topN: number, rsiMin: number, mcapMin: number, volMin: number, start: number) {
+  // Skip instantly when the Python backend or its vendored deps aren't present
+  // (every cloud deploy). Avoids a 10s import-timeout + a doomed pip install.
+  if (!LOCAL_PYTHON_READY) return null;
   try {
     // Check if yfinance is installed
     const { stdout: checkOut } = await execFileAsync(
@@ -290,7 +300,7 @@ async function tryLocalPython(topN: number, rsiMin: number, mcapMin: number, vol
       // yfinance not installed — install to the persistent project dir, return null (will fall through to published data)
       console.log("[screen] yfinance missing — installing in background...");
       execFileAsync(
-        PYTHON, ["-m", "pip", "install", "yfinance", "curl_cffi", "pandas", "numpy", "--quiet", "--target", "/home/z/my-project/pylibs"],
+        PYTHON, ["-m", "pip", "install", "yfinance", "curl_cffi", "pandas", "numpy", "--quiet", "--target", PY_LIBS],
         { timeout: 120_000, env: PY_ENV }
       ).then(() => console.log("[screen] yfinance installed in background")).catch(() => {});
       return null; // Fall through to published data or CSV fallback
