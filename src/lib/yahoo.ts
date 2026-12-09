@@ -1,5 +1,12 @@
 // Yahoo Finance client — fetches daily OHLCV for NSE stocks
 // Yahoo's chart API endpoint: query1.finance.yahoo.com/v8/finance/chart/{SYMBOL}
+//
+// NOTE on reliability: Yahoo's chart endpoint works intermittently but aggressively
+// rate-limits server-side callers (HTTP 429), even via plain fetch with browser headers.
+// This is Yahoo's anti-bot behavior, not a code bug. When Yahoo 429s, callers fall back
+// to Zerodha Kite (most reliable, when the user is connected) or a graceful CHOP default.
+// Moneycontrol (HTTP 410) and NSE direct (HTTP 403 to datacenter IPs) are not viable
+// server-side alternatives — see the investigation notes in the regime route.
 
 export interface Candle {
   timestamp: number;
@@ -61,8 +68,6 @@ async function yfFetch(path: string): Promise<Response | null> {
           "Referer": "https://finance.yahoo.com/",
         },
         cache: "no-store",
-        // @ts-expect-error — Next.js fetch extensions
-        next: { revalidate: 0 },
       });
       if (res.ok) return res;
       if (res.status === 404) return null;
@@ -87,7 +92,11 @@ export async function fetchDailyCandles(
   rawSymbol: string,
   range = "18mo"
 ): Promise<{ candles: Candle[]; meta: YahooChartResponse["chart"]["result"][0]["meta"] } | null> {
-  const symbol = rawSymbol.endsWith(".NS") ? rawSymbol : `${rawSymbol}.NS`;
+  // Index symbols (e.g. "^NSEI") and already-suffixed symbols (e.g. "RELIANCE.NS",
+  // "RELIANCE.BSE") must NOT get ".NS" appended — only bare NSE equity tickers do.
+  const symbol = rawSymbol.startsWith("^") || rawSymbol.includes(".")
+    ? rawSymbol
+    : `${rawSymbol}.NS`;
   const path = `/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d`;
   const res = await yfFetch(path);
   if (!res) return null;
@@ -164,7 +173,9 @@ export async function batchFetchDailyCandles(
  * Fetch stock info (market cap, sector) via quoteSummary endpoint.
  */
 export async function fetchStockInfo(rawSymbol: string): Promise<StockInfo | null> {
-  const symbol = rawSymbol.endsWith(".NS") ? rawSymbol : `${rawSymbol}.NS`;
+  const symbol = rawSymbol.startsWith("^") || rawSymbol.includes(".")
+    ? rawSymbol
+    : `${rawSymbol}.NS`;
   const path = `/v10/finance/quoteSummary/${encodeURIComponent(symbol)}?modules=summaryProfile,price`;
   const res = await yfFetch(path);
   if (!res) return null;

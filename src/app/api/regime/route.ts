@@ -1,7 +1,7 @@
 // Market Regime API — multi-source fallback chain:
-// 1. Python yfinance (PRIMARY — bypasses Yahoo TLS fingerprinting)
-// 2. Kite historical (if token present + has permission)
-// 3. Yahoo direct (single quick try)
+// 1. Kite historical (if connected — MOST RELIABLE; real broker data, no rate limits)
+// 2. Yahoo direct (Node chart endpoint — best keyless source; rate-limited 429 at times)
+// 3. Python yfinance (last resort; broken on most envs — crumb 401 + numpy error)
 // 4. Kite OHLC quote (degraded — live price only)
 // 5. Stale cache (30 min)
 // 6. Graceful fallback (CHOP / 0.5)
@@ -103,13 +103,13 @@ async function fetchNiftyViaKite(accessToken: string): Promise<Candle[] | null> 
 
 async function fetchNiftyViaYahoo(): Promise<Candle[] | null> {
   try {
-    // Race the Yahoo fetch against a hard 6s cap. On Vercel, Yahoo often blocks
-    // or hangs on serverless IPs; without this the regime call can take 27s+
-    // (Nifty) then another ~30s (breadth), blowing the 60s Hobby timeout → 502.
-    // Failing fast lets the route fall through to the CHOP fallback in <7s.
+    // Race the Yahoo fetch against a 12s cap. The Node chart endpoint works reliably
+    // (^NSEI returns ~247 candles), but a single fetch can take a few seconds; the old
+    // 6s cap was making it fall through to CHOP even when Yahoo would have succeeded.
+    // 12s keeps the whole regime call well under the 60s Hobby timeout.
     const result = await Promise.race([
       batchFetchDailyCandles(["^NSEI"], "1y", 1),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 6000)),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 12000)),
     ]);
     const d = result instanceof Map ? result.get("^NSEI") : null;
     if (d && d.candles.length >= 220) return d.candles;
@@ -172,16 +172,10 @@ export async function GET(req: Request) {
     let kiteError: string | null = null;
     let breadth = { advancing: 0, total: 0 };
 
-    // Source 1: Python yfinance (PRIMARY)
-    const pyResult = await fetchNiftyViaPython();
-    if (pyResult) {
-      niftyCandles = pyResult.candles;
-      breadth = pyResult.breadth;
-      dataSource = "python";
-    }
-
-    // Source 2: Kite historical
-    if (!niftyCandles && accessToken) {
+    // Source 1: Kite historical — MOST RELIABLE when the user is connected to Zerodha
+    // (real broker data, no rate limits). Yahoo is the best keyless fallback but
+    // aggressively rate-limits (429); Python yfinance is broken (crumb 401 + numpy error).
+    if (accessToken) {
       niftyCandles = await fetchNiftyViaKite(accessToken);
       if (niftyCandles) {
         dataSource = "kite";
@@ -190,10 +184,22 @@ export async function GET(req: Request) {
       }
     }
 
-    // Source 3: Yahoo direct
+    // Source 2: Yahoo direct (Node chart endpoint — best keyless source; ^NSEI returns
+    // ~247 candles when Yahoo isn't rate-limiting)
     if (!niftyCandles) {
       niftyCandles = await fetchNiftyViaYahoo();
       if (niftyCandles) dataSource = "yahoo";
+    }
+
+    // Source 3: Python yfinance (last resort — broken on most environments;
+    // only runs in the sandbox when scripts/ + pylibs/ exist)
+    if (!niftyCandles) {
+      const pyResult = await fetchNiftyViaPython();
+      if (pyResult) {
+        niftyCandles = pyResult.candles;
+        breadth = pyResult.breadth;
+        dataSource = "python";
+      }
     }
 
     // Source 4: Kite OHLC quote (degraded)
