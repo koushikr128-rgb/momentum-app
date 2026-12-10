@@ -170,30 +170,81 @@ def load_universe(limit):
     return rows[:limit] if limit else rows
 
 
+def diagnose_scopes(api_key, access_token):
+    """Test which Kite scopes the token has, BEFORE the big fetch (avoid 750 useless 403s).
+    Returns dict with profile_ok, ltp_ok, historical_ok + the historical status/body."""
+    out = {"profile_ok": False, "ltp_ok": False, "historical_ok": False,
+           "historical_status": None, "historical_body": ""}
+    try:
+        d = kite_get("/user/profile", api_key, access_token)
+        out["profile_ok"] = d.get("status") == "success"
+    except Exception as e:
+        out["profile_err"] = f"{type(e).__name__} {str(e)[:80]}"
+    try:
+        d = kite_get("/quote/ltp", api_key, access_token, {"i": "NSE:RELIANCE"})
+        out["ltp_ok"] = d.get("status") == "success"
+    except Exception as e:
+        out["ltp_err"] = f"{type(e).__name__} {str(e)[:80]}"
+    to = dt.date.today(); fr = to - dt.timedelta(days=10)
+    try:
+        d = kite_get("/instruments/historical/738561/day", api_key, access_token,
+                     {"from": fr.isoformat(), "to": to.isoformat()})
+        out["historical_ok"] = d.get("status") == "success"
+        out["historical_status"] = 200
+    except urllib.error.HTTPError as e:
+        out["historical_status"] = e.code
+        out["historical_body"] = e.read().decode("utf-8", "replace")[:400]
+    except Exception as e:
+        out["historical_body"] = f"{type(e).__name__}: {str(e)[:200]}"
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int, default=0, help="top-N by mcap (0 = full Nifty 750, default)")
     ap.add_argument("--instruments-cache", default=os.path.join(ROOT, "data", "kite_instruments.csv"))
     args = ap.parse_args()
 
+    access_token = os.environ.get("KITE_ACCESS_TOKEN")
     request_token = os.environ.get("KITE_REQUEST_TOKEN")
-    if not request_token:
-        print("ERROR: set KITE_REQUEST_TOKEN env var.", flush=True)
-        print("Get it by opening this URL + logging into Zerodha, then copying request_token from the redirect URL:", flush=True)
+    if not access_token and not request_token:
+        print("ERROR: set KITE_REQUEST_TOKEN env var (or KITE_ACCESS_TOKEN to reuse a saved one).", flush=True)
+        print("Get request_token by opening this URL + logging into Zerodha:", flush=True)
         print("  https://kite.zerodha.com/connect/login?api_key=<kite_api_key>&v=3", flush=True)
         sys.exit(2)
 
     api_key, api_secret = load_kite_creds()
-    print("Exchanging request_token for access_token...", flush=True)
-    try:
-        access_token, user_id = exchange_token(api_key, api_secret, request_token)
-    except Exception as e:
-        msg = str(e)
-        print(f"ERROR: {msg}", flush=True)
-        if "expired" in msg.lower() or "invalid" in msg.lower():
-            print("The request_token expires ~2 min after login. Re-open the login URL + paste a fresh one.", flush=True)
-        sys.exit(3)
-    print(f"  access_token obtained for user {user_id}", flush=True)
+    if access_token:
+        print("Reusing saved KITE_ACCESS_TOKEN (skipping exchange).", flush=True)
+        user_id = "(saved)"
+    else:
+        print("Exchanging request_token for access_token...", flush=True)
+        try:
+            access_token, user_id = exchange_token(api_key, api_secret, request_token)
+        except Exception as e:
+            msg = str(e)
+            print(f"ERROR: {msg}", flush=True)
+            if "expired" in msg.lower() or "invalid" in msg.lower():
+                print("The request_token expires ~2 min after login. Re-open the login URL + paste a fresh one.", flush=True)
+            sys.exit(3)
+        tok_path = os.path.join(ROOT, "data", "kite_access_token.txt")
+        with open(tok_path, "w") as f:
+            f.write(access_token)
+        os.chmod(tok_path, 0o600)
+        print(f"  access_token obtained for user {user_id} + saved to data/kite_access_token.txt", flush=True)
+
+    # Diagnose scopes before the big fetch — never waste 750 calls on a 403 again.
+    diag = diagnose_scopes(api_key, access_token)
+    print(f"  scopes: profile={'OK' if diag['profile_ok'] else 'FAIL'} "
+          f"ltp={'OK' if diag['ltp_ok'] else 'FAIL'} "
+          f"historical={'OK('+str(diag['historical_status'])+')' if diag['historical_ok'] else 'FAIL('+str(diag['historical_status'])+')'}", flush=True)
+    if not diag["historical_ok"]:
+        print(f"  historical error body: {diag['historical_body']}", flush=True)
+        print("\nABORT: historical endpoint not accessible. The Kite app (api_key in src/lib/kite.ts)", flush=True)
+        print("needs the Historical data scope enabled at https://developers.kite.trade -> your app -> Scopes.", flush=True)
+        print("After enabling, RE-RUN with the saved token (no new login needed, valid till ~6 AM IST):", flush=True)
+        print("  KITE_ACCESS_TOKEN=$(cat data/kite_access_token.txt) python3 scripts/refresh_screen_kite.py", flush=True)
+        sys.exit(4)
 
     inst_map = fetch_instruments_map(args.instruments_cache)
     universe = load_universe(args.limit)
