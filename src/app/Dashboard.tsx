@@ -2531,6 +2531,46 @@ function SetupExplanation({ s }: { s: ScreenedStock }) {
   );
 }
 
+/**
+ * Render a value as a safe string child. Some backend versions return a nested
+ * info object ({symbol, name, sector, marketCapCr, closePrice}) where a primitive
+ * string is expected (e.g. data.longName) — rendering that object directly triggers
+ * "Objects are not valid as a React child". This extracts a displayable name from
+ * such an object instead of crashing the Analyze panel.
+ */
+function safeText(v: unknown): string {
+  if (v == null) return "";
+  if (typeof v === "string") return v;
+  if (typeof v === "number") return String(v);
+  if (typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    const nameLike = o.longName ?? o.name ?? o.shortName ?? o.symbol;
+    if (typeof nameLike === "string") return nameLike;
+    if (typeof nameLike === "number") return String(nameLike);
+    return "";
+  }
+  return String(v);
+}
+
+/**
+ * Coerce a value to a number. If a backend returns an object where a number is
+ * expected (e.g. marketCapCr), try to extract the numeric sub-field; else 0.
+ */
+function safeNum(v: unknown): number {
+  if (typeof v === "number") return v;
+  if (typeof v === "string") {
+    const n = Number(v);
+    return Number.isFinite(n) ? n : 0;
+  }
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    if (typeof o.marketCapCr === "number") return o.marketCapCr;
+    if (typeof o.marketCap === "number") return o.marketCap / 1e7;
+    if (typeof o.closePrice === "number") return o.closePrice;
+  }
+  return 0;
+}
+
 function AnalyzeResultCard({ data, regime, rrOverride, setRrOverride }: { data: ScreenedStock; regime: RegimeState | null; rrOverride: { t1: number; t2: number } | null; setRrOverride: (v: { t1: number; t2: number } | null) => void }) {
   const sizeMult = regime?.sizeMultiplier ?? 1;
   const rr = getRRForSetup(data.setupType, rrOverride);
@@ -2551,16 +2591,16 @@ function AnalyzeResultCard({ data, regime, rrOverride, setRrOverride }: { data: 
           <div className="flex items-start justify-between gap-3 flex-wrap">
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-lg font-bold text-foreground">{data.symbol}</h2>
+                <h2 className="text-lg font-bold text-foreground">{safeText(data.symbol)}</h2>
                 <SetupBadge type={data.setupType} grade={data.setupGrade} />
                 <SignalScoreBadge score={data.signalScore} />
-                <McapBadge mcapCr={data.marketCapCr} showValue />
+                <McapBadge mcapCr={safeNum(data.marketCapCr)} showValue />
               </div>
-              <p className="text-[11px] text-muted-foreground mt-0.5">{data.longName} · {data.sector}</p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">{safeText(data.longName)} · {safeText(data.sector)}</p>
             </div>
             <div className="text-right shrink-0">
               <div className="text-xl font-bold tabular-nums text-foreground">₹{fmt(data.currentPrice)}</div>
-              <div className="text-[11px] text-muted-foreground">as of {data.lastDate}</div>
+              <div className="text-[11px] text-muted-foreground">as of {safeText(data.lastDate)}</div>
             </div>
           </div>
         </CardContent>
