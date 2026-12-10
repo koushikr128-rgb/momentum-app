@@ -376,23 +376,37 @@ def cmd_screen(top_n: int = 10, filters: dict | None = None):
     vol_min = float(f.get("vol_min", 20000))
 
     tickers = [f"{s}.NS" for s in UNIVERSE]
-    # 14 months is enough for 200 DMA (~9mo) + 6M returns + 30D volume buffer
-    # Retry up to 3 times with backoff to handle Yahoo rate limiting
-    raw = None
-    for attempt in range(3):
-        try:
-            raw = yf.download(tickers, period="1y", group_by="ticker",
-                             threads=True, progress=False, auto_adjust=False)
-            # Check if we got meaningful data (not all NaN)
-            if raw is not None and len(raw) > 100:
-                break
-            else:
-                print(f"Attempt {attempt+1}: got {0 if raw is None else len(raw)} rows, retrying...", file=sys.stderr)
-        except Exception as e:
-            print(f"Attempt {attempt+1} failed: {e}", file=sys.stderr)
-        if attempt < 2:
-            import time as _time
-            _time.sleep(5 * (attempt + 1))  # 5s, 10s backoff
+    # 14 months is enough for 200 DMA (~9mo) + 6M returns + 30D volume buffer.
+    # Yahoo aggressively rate-limits a SINGLE bulk download of 750 tickers with
+    # threads=True (HTTP 429 / "possibly delisted; no price data found"). Chunk
+    # into small batches with threads=False + inter-batch throttle to stay under
+    # the rate limit. Slower (~3-4 min) but actually returns data.
+    import time as _time
+    BATCH = 20
+    frames = []
+    fetched_tickers = 0
+    for i in range(0, len(tickers), BATCH):
+        batch = tickers[i:i + BATCH]
+        batch_ok = False
+        for attempt in range(2):
+            try:
+                bdf = yf.download(batch, period="1y", group_by="ticker",
+                                  threads=False, progress=False, auto_adjust=False)
+                if bdf is not None and len(bdf) > 100:
+                    frames.append(bdf)
+                    fetched_tickers += len(batch) if isinstance(bdf.columns, pd.MultiIndex) else 1
+                    batch_ok = True
+                    break
+                else:
+                    print(f"Batch {i // BATCH + 1} attempt {attempt + 1}: got {0 if bdf is None else len(bdf)} rows, retrying...", file=sys.stderr)
+            except Exception as e:
+                print(f"Batch {i // BATCH + 1} attempt {attempt + 1} failed: {e}", file=sys.stderr)
+            _time.sleep(3)  # backoff before retry
+        if not batch_ok:
+            print(f"Batch {i // BATCH + 1} ({batch[0]}..{batch[-1]}) gave no data — skipping", file=sys.stderr)
+        _time.sleep(2)  # throttle between batches
+    raw = pd.concat(frames, axis=1) if frames else None
+    print(f"[screen] chunked download: {fetched_tickers}/{len(tickers)} tickers across {len(frames)} batches", file=sys.stderr)
 
     if raw is None or len(raw) < 100:
         print(json.dumps({

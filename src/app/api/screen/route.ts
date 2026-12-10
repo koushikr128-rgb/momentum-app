@@ -168,7 +168,7 @@ export async function GET(req: Request) {
       refreshing: true,
       elapsedMs: Date.now() - start,
       topN, filters: { rsiMin, mcapMin, volMin },
-      warning: "Refreshing in background — latest data will appear shortly.",
+      warning: (cached.data as any)?.stale ? (cached.data as any)?.warning : "Refreshing in background — latest data will appear shortly.",
     });
   }
 
@@ -183,7 +183,7 @@ export async function GET(req: Request) {
       ...published, refreshing: true,
       elapsedMs: Date.now() - start,
       topN, filters: { rsiMin, mcapMin, volMin },
-      warning: "Refreshing in background — latest data will appear shortly.",
+      warning: published.stale ? published.warning : "Refreshing in background — latest data will appear shortly.",
     });
   }
 
@@ -203,7 +203,7 @@ export async function GET(req: Request) {
       cacheAge: Date.now() - lastSuccessful.ts,
       elapsedMs: Date.now() - start,
       filters: { rsiMin, mcapMin, volMin },
-      warning: "Refreshing in background — latest data will appear shortly.",
+      warning: (lsData as any)?.stale ? (lsData as any)?.warning : "Refreshing in background — latest data will appear shortly.",
     });
   }
 
@@ -221,16 +221,43 @@ export async function GET(req: Request) {
 
 // Try reading published screen data from GitHub (published by sandbox)
 async function tryPublishedScreen(topN: number, start: number) {
-  const sliceToTopN = (data: any) => ({
-    ...data,
-    top10: (data.top10 || []).slice(0, topN).map((s: any, i: number) => ({ ...s, rank: i + 1 })),
-    elapsedMs: Date.now() - start,
-    cached: true,
-    backend: "published",
-    topN,
-    publishedAt: data.publishedAt,
-    filters: { rsiMin: 0, mcapMin: 0, volMin: 0 },
-  });
+  const sliceToTopN = (data: any) => {
+    // Published snapshots can sit frozen for days when Yahoo blocks live
+    // refresh from the server IP. Surface the age honestly so the user sees a
+    // "stale data" warning instead of silently serving an old snapshot as if
+    // it were current (the "as of Dec 2" complaint).
+    const ts = data.publishedAt || data.runAt;
+    let stale = false;
+    let staleAgeDays = 0;
+    let staleWarning: string | undefined;
+    if (ts) {
+      const ageMs = Date.now() - new Date(ts).getTime();
+      if (Number.isFinite(ageMs)) {
+        staleAgeDays = Math.max(0, Math.round(ageMs / 86_400_000));
+        if (staleAgeDays >= 2) {
+          stale = true;
+          const dt = new Date(ts).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+          staleWarning =
+            `Published snapshot is ${staleAgeDays} days old (last refreshed ${dt}). ` +
+            `Live refresh is currently blocked — Yahoo Finance is rate-limiting this server's IP, so the background retry cannot fetch fresh data. ` +
+            `Connect Zerodha (Broker tab) for live data, or click "Run Screen" to retry.`;
+        }
+      }
+    }
+    return {
+      ...data,
+      top10: (data.top10 || []).slice(0, topN).map((s: any, i: number) => ({ ...s, rank: i + 1 })),
+      elapsedMs: Date.now() - start,
+      cached: true,
+      backend: "published",
+      stale,
+      staleAgeDays,
+      warning: staleWarning,
+      topN,
+      publishedAt: data.publishedAt,
+      filters: { rsiMin: 0, mcapMin: 0, volMin: 0 },
+    };
+  };
 
   try {
     // 1. Fetch from GitHub raw URL FIRST (runtime — always reflects the latest push,

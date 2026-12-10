@@ -3391,8 +3391,8 @@ function ScreenPanel({ screen, running, topN, filters, elapsedMs, prevScreenSymb
           <CardTitle>{screenMode === "bridge" ? `Top ${screen.top10.length} Pullback Bridge Stocks` : `Top ${screen.top10.length} Momentum Stocks`}</CardTitle>
           <CardDescription>
             {screenMode === "bridge"
-              ? <>Ranked by Bridge Score · Monthly RSI 55–75 · Entry tactics READY · Trailing SL = prev week low · as of {fmtISTDateTime(screen.runAt)}</>
-              : <>Ranked by composite Signal Score (0-100) · Screen took {(screen.elapsedMs / 1000).toFixed(1)}s · as of {fmtISTDateTime(screen.runAt)}</>
+              ? <>Ranked by Bridge Score · Monthly RSI 55–75 · Entry tactics READY · Trailing SL = prev week low · as of {fmtISTDateTime(screen.runAt)}{screen.runAt && Date.now() - new Date(screen.runAt).getTime() > 172800000 ? <span className="text-amber-600 font-semibold"> · {Math.round((Date.now() - new Date(screen.runAt).getTime()) / 86400000)}d stale</span> : null}</>
+              : <>Ranked by composite Signal Score (0-100) · Screen took {(screen.elapsedMs / 1000).toFixed(1)}s · as of {fmtISTDateTime(screen.runAt)}{screen.runAt && Date.now() - new Date(screen.runAt).getTime() > 172800000 ? <span className="text-amber-600 font-semibold"> · {Math.round((Date.now() - new Date(screen.runAt).getTime()) / 86400000)}d stale</span> : null}</>
             }
           </CardDescription>
         </CardHeader>
