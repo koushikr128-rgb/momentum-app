@@ -5,6 +5,13 @@
 // 4. Kite OHLC quote (degraded — live price only)
 // 5. Stale cache (30 min)
 // 6. Graceful fallback (CHOP / 0.5)
+//
+// Every response carries a `sources` map + `status` + `dataSource` so the client
+// can tell live data apart from a degraded/fallback default. On total failure
+// (source 6) the route returns HTTP 503 with a descriptive error listing which
+// sources failed and why — so the dashboard's amber error card shows the REAL
+// reason (e.g. "Yahoo rate-limited (429); Python crumb invalid (401)") instead
+// of a generic "could not fetch" message.
 
 import { NextResponse } from "next/server";
 import { batchFetchDailyCandles } from "@/lib/yahoo";
@@ -22,10 +29,45 @@ const execAsync = promisify(exec);
 const RENDER_URL = process.env.RENDER_URL || "";
 const IS_SANDBOX = !RENDER_URL && process.env.VERCEL !== "1";
 
+type SourceName = "kite" | "yahoo" | "python" | "kite_ohlc" | "cache";
+type SourceResult = { tried: boolean; ok: boolean; reason?: string; candles?: number };
+type SourcesMap = Record<SourceName, SourceResult>;
+
+function freshSources(): SourcesMap {
+  return {
+    kite: { tried: false, ok: false },
+    yahoo: { tried: false, ok: false },
+    python: { tried: false, ok: false },
+    kite_ohlc: { tried: false, ok: false },
+    cache: { tried: false, ok: false },
+  };
+}
+
+/** Human-readable list of which sources were tried and what happened.
+ *  Reasons are truncated so the dashboard error card stays readable; the full
+ *  detail remains in the structured `sources` map + server logs. */
+function summarizeSources(sources: SourcesMap): string {
+  const parts: string[] = [];
+  for (const [name, s] of Object.entries(sources)) {
+    if (!s.tried) {
+      if (s.reason) parts.push(`${name}: not tried (${s.reason})`);
+      continue;
+    }
+    if (s.ok) {
+      parts.push(`${name}: ok${s.candles ? ` (${s.candles} candles)` : ""}`);
+    } else {
+      const reason = s.reason ? ` — ${s.reason.slice(0, 100)}` : "";
+      parts.push(`${name}: failed${reason}`);
+    }
+  }
+  return parts.join("; ");
+}
+
 async function fetchNiftyViaPython(): Promise<{
-  candles: Candle[];
+  candles: Candle[] | null;
   breadth: { advancing: number; total: number };
-} | null> {
+  reason?: string;
+}> {
   // 1. Try Render backend (Vercel deployment)
   if (RENDER_URL) {
     try {
@@ -47,15 +89,19 @@ async function fetchNiftyViaPython(): Promise<{
       }
     } catch (e: any) {
       console.error("[regime] Render fetch failed:", e.message);
+      return { candles: null, breadth: { advancing: 0, total: 0 }, reason: `Render fetch failed: ${e.message}` };
     }
-    return null;
+    return { candles: null, breadth: { advancing: 0, total: 0 }, reason: "Render backend returned no data" };
   }
 
   // 2. Local Python (sandbox only — needs the vendored yfinance deps on disk).
   //    Skip instantly on cloud deploys where the script/pylibs don't exist.
   const pyScript = path.join(process.cwd(), "scripts", "yfinance_backend.py");
   const pyLibs = path.join(process.cwd(), "pylibs");
-  if (!IS_SANDBOX || !fs.existsSync(pyScript) || !fs.existsSync(pyLibs)) return null;
+  if (!IS_SANDBOX || !fs.existsSync(pyScript) || !fs.existsSync(pyLibs)) {
+    return { candles: null, breadth: { advancing: 0, total: 0 }, reason: "Python backend unavailable (not sandbox or missing scripts/pylibs)" };
+  }
+  let pyStderr = "";
   try {
     const python = process.env.PYTHON || "python3";
     const { stdout, stderr } = await execAsync(`${python} ${pyScript} nifty`, {
@@ -63,11 +109,19 @@ async function fetchNiftyViaPython(): Promise<{
       maxBuffer: 10 * 1024 * 1024,
       env: { ...process.env, PYTHONPATH: pyLibs },
     });
-    if (stderr) console.error("[regime] Python stderr:", stderr.slice(0, 200));
+    if (stderr) {
+      pyStderr = stderr.slice(0, 200);
+      console.error("[regime] Python stderr:", pyStderr);
+    }
     const data = JSON.parse(stdout);
     if (data.error || !data.nifty_candles || data.nifty_candles.length < 220) {
-      console.error("[regime] Python nifty failed:", data.error || "insufficient candles");
-      return null;
+      const baseReason = data.error || "insufficient candles returned";
+      console.error("[regime] Python nifty failed:", baseReason);
+      return {
+        candles: null,
+        breadth: { advancing: 0, total: 0 },
+        reason: pyStderr ? `${baseReason} (stderr: ${pyStderr.replace(/\s+/g, " ").trim()})` : baseReason,
+      };
     }
     return {
       candles: data.nifty_candles as Candle[],
@@ -78,7 +132,12 @@ async function fetchNiftyViaPython(): Promise<{
     };
   } catch (e: any) {
     console.error("[regime] Python exec failed:", e.message);
-    return null;
+    // execAsync's Error.message already embeds stdout+stderr (often a numpy/yfinance
+    // traceback); flatten whitespace + cap so the reason stays on one readable line.
+    // The full traceback remains in the server log above for debugging.
+    const flat = String(e.message || "").replace(/\s+/g, " ").trim();
+    const reason = `Python exec failed: ${flat.slice(0, 300)}`;
+    return { candles: null, breadth: { advancing: 0, total: 0 }, reason };
   }
 }
 
@@ -156,9 +215,10 @@ let lastRegime: MarketRegime | null = null;
 let regimeHistory: MarketRegime[] = [];
 
 export async function GET(req: Request) {
+  const sources = freshSources();
   try {
     if (cachedRegime && Date.now() - cachedRegime.at < FRESH_TTL_MS) {
-      return NextResponse.json(cachedRegime.state);
+      return NextResponse.json({ ...cachedRegime.state, sources });
     }
 
     const cookieHeader = req.headers.get("cookie") || "";
@@ -168,7 +228,7 @@ export async function GET(req: Request) {
     }
 
     let niftyCandles: Candle[] | null = null;
-    let dataSource: "python" | "kite" | "yahoo" | "stale" = "stale";
+    let dataSource: RegimeState["dataSource"] = "none";
     let kiteError: string | null = null;
     let breadth = { advancing: 0, total: 0 };
 
@@ -176,37 +236,54 @@ export async function GET(req: Request) {
     // (real broker data, no rate limits). Yahoo is the best keyless fallback but
     // aggressively rate-limits (429); Python yfinance is broken (crumb 401 + numpy error).
     if (accessToken) {
+      sources.kite.tried = true;
       niftyCandles = await fetchNiftyViaKite(accessToken);
       if (niftyCandles) {
         dataSource = "kite";
+        sources.kite = { tried: true, ok: true, candles: niftyCandles.length };
       } else {
         kiteError = "Kite historical fetch failed (insufficient permission or token expired)";
+        sources.kite = { tried: true, ok: false, reason: kiteError };
       }
+    } else {
+      sources.kite = { tried: false, ok: false, reason: "not connected to Zerodha" };
     }
 
     // Source 2: Yahoo direct (Node chart endpoint — best keyless source; ^NSEI returns
     // ~247 candles when Yahoo isn't rate-limiting)
     if (!niftyCandles) {
+      sources.yahoo.tried = true;
       niftyCandles = await fetchNiftyViaYahoo();
-      if (niftyCandles) dataSource = "yahoo";
+      if (niftyCandles) {
+        dataSource = "yahoo";
+        sources.yahoo = { tried: true, ok: true, candles: niftyCandles.length };
+      } else {
+        sources.yahoo = { tried: true, ok: false, reason: "chart endpoint returned no data (rate-limited HTTP 429 or blocked)" };
+      }
     }
 
     // Source 3: Python yfinance (last resort — broken on most environments;
     // only runs in the sandbox when scripts/ + pylibs/ exist)
     if (!niftyCandles) {
+      sources.python.tried = true;
       const pyResult = await fetchNiftyViaPython();
-      if (pyResult) {
+      if (pyResult.candles && pyResult.candles.length >= 220) {
         niftyCandles = pyResult.candles;
         breadth = pyResult.breadth;
         dataSource = "python";
+        sources.python = { tried: true, ok: true, candles: pyResult.candles.length };
+      } else {
+        sources.python = { tried: true, ok: false, reason: pyResult.reason || "insufficient candles" };
       }
     }
 
     // Source 4: Kite OHLC quote (degraded)
     if (!niftyCandles && accessToken) {
+      sources.kite_ohlc.tried = true;
       try {
         const ohlc = await fetchOHLCQuote(accessToken, "NSE:NIFTY 50");
         if (ohlc && ohlc.last_price > 0) {
+          sources.kite_ohlc = { tried: true, ok: true, candles: 0 };
           const changePct = ohlc.previous_close > 0
             ? (ohlc.last_price / ohlc.previous_close - 1) * 100 : 0;
           let degradedRegime: MarketRegime = "CHOP";
@@ -235,34 +312,55 @@ export async function GET(req: Request) {
             flippedSessionsAgo: 0,
             previousRegime: lastRegime,
             asOf: new Date().toISOString(),
+            dataSource: "kite_ohlc",
+            status: "degraded",
+            sources,
           };
-          (degradedState as any).dataSource = "kite_ohlc";
-          (degradedState as any).degraded = true;
           cachedRegime = { state: degradedState, at: Date.now() };
           return NextResponse.json(degradedState);
+        } else {
+          sources.kite_ohlc = { tried: true, ok: false, reason: "OHLC quote returned no last_price" };
         }
       } catch (e: any) {
         console.error("[regime] Kite OHLC fallback failed:", e.message);
+        sources.kite_ohlc = { tried: true, ok: false, reason: `OHLC fetch failed: ${e.message}` };
       }
     }
 
     // Source 5: Stale cache
     if (!niftyCandles) {
+      sources.cache.tried = true;
       if (cachedRegime && Date.now() - cachedRegime.at < STALE_TTL_MS) {
-        const staleState = {
+        sources.cache = { tried: true, ok: true };
+        const staleState: RegimeState = {
           ...cachedRegime.state,
           stale: true,
-          description: `${cachedRegime.state.description} (cached — data sources unavailable)`,
-        };
+          status: "degraded",
+          dataSource: "stale",
+          sources,
+          description: `${cachedRegime.state.description} (cached — live data sources unavailable)`,
+        } as RegimeState;
         return NextResponse.json(staleState);
+      } else {
+        sources.cache = { tried: true, ok: false, reason: "no fresh cache within 30 min" };
       }
+    }
+
+    // Source 6: Graceful fallback — ALL sources failed. Return HTTP 503 so the
+    // dashboard's `!res.ok` branch fires + the amber error card shows the real
+    // reason. Body still carries the safe CHOP/50% default so any caller that
+    // ignores status keeps working.
+    if (!niftyCandles) {
+      const failureSummary = summarizeSources(sources);
       const reason = !accessToken
-        ? "Not connected to Zerodha and Python backend unavailable."
+        ? `Not connected to Zerodha and all keyless sources unavailable. `
         : kiteError
-          ? `${kiteError}. Reconnect Zerodha, then retry.`
-          : "All data sources failed. Reconnect Zerodha or retry in a minute.";
+          ? `${kiteError}. `
+          : "";
+      const fullError = `${reason}All regime data sources failed — ${failureSummary}. Defaulting to CHOP / 50% size as a safety posture. Connect Zerodha for reliable data, or retry in a minute.`;
+      console.error("[regime] All sources failed:", failureSummary);
       return NextResponse.json({
-        error: reason,
+        error: fullError,
         regime: "CHOP",
         sizeMultiplier: 0.5,
         niftyClose: 0,
@@ -276,11 +374,14 @@ export async function GET(req: Request) {
         breadthTotal: 0,
         volatilityPct: 0,
         description: "Data unavailable — defaulting to CHOP / 50% size as a safety posture",
-        recommendation: reason,
+        recommendation: fullError,
         flippedSessionsAgo: 0,
         previousRegime: null,
         asOf: new Date().toISOString(),
-      }, { status: 200 });
+        dataSource: "none",
+        status: "fallback",
+        sources,
+      }, { status: 503 });
     }
 
     // Fetch breadth if still 0
@@ -295,12 +396,14 @@ export async function GET(req: Request) {
     const state = classifyRegime(niftyCandles, breadth.advancing, breadth.total, lastRegime, regimeHistory);
     if (!state) {
       return NextResponse.json(
-        { error: "Could not classify regime", regime: "CHOP", sizeMultiplier: 0.5 },
+        { error: "Could not classify regime", regime: "CHOP", sizeMultiplier: 0.5, status: "fallback", dataSource: "none", sources },
         { status: 500 }
       );
     }
 
-    (state as any).dataSource = dataSource;
+    state.dataSource = dataSource;
+    state.status = "live";
+    state.sources = sources;
 
     if (state.regime !== lastRegime) {
       regimeHistory.push(state.regime);
@@ -313,11 +416,11 @@ export async function GET(req: Request) {
   } catch (e: any) {
     console.error("[regime] Error:", e.message);
     if (cachedRegime && Date.now() - cachedRegime.at < STALE_TTL_MS) {
-      return NextResponse.json({ ...cachedRegime.state, stale: true });
+      return NextResponse.json({ ...cachedRegime.state, stale: true, status: "degraded", dataSource: "stale", sources });
     }
     return NextResponse.json(
-      { error: e.message || "Unknown error", regime: "CHOP", sizeMultiplier: 0.5 },
-      { status: 200 }
+      { error: e.message || "Unknown error", regime: "CHOP", sizeMultiplier: 0.5, status: "fallback", dataSource: "none", sources },
+      { status: 503 }
     );
   }
 }

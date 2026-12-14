@@ -2437,6 +2437,20 @@ function RegimeBanner({ regime, loading, error, onRefresh }: { regime: RegimeSta
               <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-background/60 tabular-nums">
                 Size: {(r.sizeMultiplier * 100).toFixed(0)}%
               </span>
+              {r.dataSource && r.dataSource !== "none" && (
+                <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded tabular-nums ${
+                  r.status === "degraded" || r.dataSource === "stale" || r.dataSource === "kite_ohlc"
+                    ? "bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300"
+                    : "bg-background/60 text-muted-foreground"
+                }`}>
+                  {r.dataSource === "kite" ? "via Kite"
+                    : r.dataSource === "yahoo" ? "via Yahoo"
+                    : r.dataSource === "python" ? "via Python"
+                    : r.dataSource === "kite_ohlc" ? "degraded"
+                    : r.dataSource === "stale" ? "cached"
+                    : r.dataSource}
+                </span>
+              )}
               {r.flippedSessionsAgo > 0 && (
                 <span className="text-[10px] font-medium px-1.5 py-0.5 rounded pastel-purple">
                   Flipped {r.flippedSessionsAgo}d ago {r.previousRegime && `from ${r.previousRegime}`}

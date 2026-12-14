@@ -23,6 +23,11 @@ export interface RegimeState {
   flippedSessionsAgo: number;
   previousRegime: MarketRegime | null;
   asOf: string;
+  // Diagnostics — present on every response so the client can tell live data
+  // apart from a degraded/fallback default. Set by the /api/regime route.
+  dataSource?: "kite" | "yahoo" | "python" | "kite_ohlc" | "stale" | "none";
+  status?: "live" | "degraded" | "fallback";
+  sources?: Record<string, { tried: boolean; ok: boolean; reason?: string; candles?: number }>;
 }
 
 function sma(values: number[], n: number): number {
