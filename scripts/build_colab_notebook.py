@@ -301,40 +301,27 @@ This notebook runs the **same momentum screen + dashboard as the Momentum app**,
 
 The `compute_metrics` function below is ported **verbatim** from the app's `yfinance_backend.py`, so numbers match what the deployed app produces.
 
-**To use it:** Run cells top-to-bottom. You'll paste your Kite API key/secret + the request token from the Kite login redirect (Colab can't receive the redirect itself).""")
+**To use it:** Run cells top-to-bottom. You paste your Kite **API key** + your **already-issued access token** into Step 1 (you've authenticated separately), then fetch, screen, and explore the dashboard.""")
 
 code("""# Colab ships pandas/numpy/plotly — only kiteconnect + tqdm need installing
 !pip install -q kiteconnect tqdm""")
 
-md("""## Step 1 — Zerodha Kite authentication
+md("""## Step 1 — Attach your existing Kite session
 
-Zerodha uses OAuth: you log in on Kite's site, it redirects to your redirect URL with a `request_token`, and you exchange that token + your API secret for an `access_token`.
-
-1. Fill in `API_KEY` and `API_SECRET` below (from https://developers.kiteconnect.com/apps).
-2. Run the cell — it prints a login URL.
-3. Open the URL, log in with your Zerodha account, approve.
-4. After the redirect, copy the `request_token` value from the URL bar (or the redirect landing) into `REQUEST_TOKEN`.
-5. Re-run the cell. The session is generated and the access token is set on the `kite` client.""")
+You've already authenticated with Kite, so there's no login/OAuth flow here. Paste your **API key** and the **access token** you already obtained (from your own auth script, another notebook, or a Kite login you completed outside Colab). The cell wires the token onto a `KiteConnect` client and verifies it with a `profile()` call.""")
 
 code("""from kiteconnect import KiteConnect
 
+# Already authenticated — paste the API key + the access token you already hold.
 API_KEY = "your_api_key_here"
-API_SECRET = "your_api_secret_here"
-REQUEST_TOKEN = "paste_request_token_here"
+ACCESS_TOKEN = "paste_your_existing_access_token_here"
 
 kite = KiteConnect(api_key=API_KEY)
+kite.set_access_token(ACCESS_TOKEN)
 
-# Step A: print the login URL (open it, log in, grab request_token from the redirect)
-print("LOGIN URL (open in a browser):")
-print(kite.login_url())
-
-# Step B: exchange request_token for access_token
-assert REQUEST_TOKEN != "paste_request_token_here", "Fill in REQUEST_TOKEN first."
-session = kite.generate_session(REQUEST_TOKEN, api_secret=API_SECRET)
-kite.set_access_token(session["access_token"])
 profile = kite.profile()
-print(f"\\nConnected as: {profile['user_name']} ({profile['email']})")
-print("Access token set for this session. Re-run fetch cells any time today without logging in again.")""")
+print(f"Connected as: {profile['user_name']} ({profile['email']})")
+print("Kite session active — ready to fetch.")""")
 
 md("""## Step 2 — Indicator engine (ported from the app)
 
@@ -549,7 +536,7 @@ widgets.interact(render, symbol=widgets.Dropdown(options=options, value=options[
 
 md("""## Notes
 
-- **Access token lifetime**: a Kite access token is valid for the trading day (until ~6 AM IST the next day). Re-run Step 1 each day you want to refresh.
+- **Access token lifetime**: a Kite access token is valid for the trading day (until ~6 AM IST the next day). When it expires, generate a fresh one via your own auth flow and paste the new token into Step 1.
 - **Rate limits**: 3 historical-data requests/sec (free tier) — the fetch cell already throttles. Scanning the full NSE (`all_nse`) takes ~8 min; `curated` takes ~2 min.
 - **Market cap**: Kite instruments don't include market cap, so the market-cap filter is only applied in `csv` mode (upload the app's `nifty750.csv`). In `curated`/`all_nse` mode the screen relies on the technical + volume filter only.
 - **Sorting**: like the app's `cmd_screen`, qualifiers are ranked by `signalScore` descending.
