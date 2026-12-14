@@ -301,24 +301,18 @@ This notebook runs the **same momentum screen + dashboard as the Momentum app**,
 
 The `compute_metrics` function below is ported **verbatim** from the app's `yfinance_backend.py`, so numbers match what the deployed app produces.
 
-**To use it:** Run cells top-to-bottom. You paste your Kite **API key** + your **already-issued access token** into Step 1 (you've authenticated separately), then fetch, screen, and explore the dashboard.""")
+**To use it:** Authenticate a `kite` client your own way first (a prior cell, your own auth notebook — whatever you use), then run the remaining cells top-to-bottom. Step 1 only verifies that the session is live; **no API key, secret, or token is entered anywhere in this notebook**.""")
 
 code("""# Colab ships pandas/numpy/plotly — only kiteconnect + tqdm need installing
 !pip install -q kiteconnect tqdm""")
 
-md("""## Step 1 — Attach your existing Kite session
+md("""## Step 1 — Verify your Kite session
 
-You've already authenticated with Kite, so there's no login/OAuth flow here. Paste your **API key** and the **access token** you already obtained (from your own auth script, another notebook, or a Kite login you completed outside Colab). The cell wires the token onto a `KiteConnect` client and verifies it with a `profile()` call.""")
+You handle Kite authentication your own way — however you've built an authenticated `kite` client (your own API key/secret/token flow in a prior cell or a separate auth notebook) is fine. This cell only checks that a `kite` object exists in the namespace and confirms the session is live via `profile()` before the fetch cells run. **No API key, secret, or token is entered anywhere in this notebook.**""")
 
-code("""from kiteconnect import KiteConnect
-
-# Already authenticated — paste the API key + the access token you already hold.
-API_KEY = "your_api_key_here"
-ACCESS_TOKEN = "paste_your_existing_access_token_here"
-
-kite = KiteConnect(api_key=API_KEY)
-kite.set_access_token(ACCESS_TOKEN)
-
+code("""# `kite` must already exist in this namespace — authenticated however you set it up
+# (a prior cell, your own auth notebook, etc.). This cell only verifies the session.
+assert "kite" in globals(), "Define an authenticated `kite` (KiteConnect client) in a prior cell first."
 profile = kite.profile()
 print(f"Connected as: {profile['user_name']} ({profile['email']})")
 print("Kite session active — ready to fetch.")""")
@@ -536,7 +530,7 @@ widgets.interact(render, symbol=widgets.Dropdown(options=options, value=options[
 
 md("""## Notes
 
-- **Access token lifetime**: a Kite access token is valid for the trading day (until ~6 AM IST the next day). When it expires, generate a fresh one via your own auth flow and paste the new token into Step 1.
+- **Access token lifetime**: a Kite access token is valid for the trading day (until ~6 AM IST the next day). When it expires, refresh it via your own auth flow; this notebook never touches credentials.
 - **Rate limits**: 3 historical-data requests/sec (free tier) — the fetch cell already throttles. Scanning the full NSE (`all_nse`) takes ~8 min; `curated` takes ~2 min.
 - **Market cap**: Kite instruments don't include market cap, so the market-cap filter is only applied in `csv` mode (upload the app's `nifty750.csv`). In `curated`/`all_nse` mode the screen relies on the technical + volume filter only.
 - **Sorting**: like the app's `cmd_screen`, qualifiers are ranked by `signalScore` descending.
