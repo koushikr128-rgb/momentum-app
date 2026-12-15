@@ -146,9 +146,10 @@ WS = fr'(?:[ \t]|{NEWLINE})'
 COMMENTS = r'(?:/\*(?:[^*]|\*(?!/))*+\*/)'
 # Whitespace with comments included
 WSC = fr'(?:{WS}|{COMMENTS})'
-# CSS escapes
-CSS_ESCAPES = fr'(?:\\(?:[a-f0-9]{{1,6}}+{WS}?+|[^\r\n\f]|$))'
-CSS_STRING_ESCAPES = fr'(?:\\(?:[a-f0-9]{{1,6}}+{WS}?+|{NEWLINE}|[^\r\n\f]|$))'
+# CSS escapes. A backslash is only an escape at the end of the selector, so the end is matched with `\Z`
+# and not `$`, which Python also matches right before a newline that ends the selector.
+CSS_ESCAPES = fr'(?:\\(?:[a-f0-9]{{1,6}}+{WS}?+|[^\r\n\f]|\Z))'
+CSS_STRING_ESCAPES = fr'(?:\\(?:[a-f0-9]{{1,6}}+{WS}?+|{NEWLINE}|[^\r\n\f]))'
 # CSS identifier code points (browsers treat all non-ASCII code points as identifier code points)
 IDENT_START = r'[A-Za-z_\x80-\U0010ffff]'
 IDENT_CHAR = r'[-0-9A-Za-z_\x80-\U0010ffff]'
@@ -161,8 +162,8 @@ IDENTIFIER = fr'''
 NTH = fr'[-+]?+(?:[0-9]++n?+|n)(?:(?<=n){WSC}*+[-+]{WSC}*+[0-9]++)?+'
 # Value: quoted string or identifier
 VALUE = fr'''
-(?:"(?:\\(?:{NEWLINE}|[^\r\n\f])|[^\\"\r\n\f])*+"|
-'(?:\\(?:{NEWLINE}|[^\r\n\f])|[^\\'\r\n\f])*+'|
+(?:"(?:{CSS_STRING_ESCAPES}|[^\\"\r\n\f])*+"|
+'(?:{CSS_STRING_ESCAPES}|[^\\'\r\n\f])*+'|
 {IDENTIFIER})
 '''
 # Attribute value comparison. `!=` is handled special as it is non-standard.
@@ -194,7 +195,7 @@ PAT_AT_RULE = fr'@P{IDENTIFIER}'
 # Pseudo class `nth-child` (`:nth-child(an+b [of S]?)`, `:first-child`, etc.)
 PAT_PSEUDO_NTH_CHILD = fr'''
 (?P<pseudo_nth_child>{PAT_PSEUDO_CLASS_SPECIAL}
-(?P<nth_child>{NTH}|even|odd))(?:{WSC}*+\)|(?P<of>{COMMENTS}*+{WS}{WSC}*+of{COMMENTS}*+{WS}{WSC}*+))
+(?P<nth_child>{NTH}|even|odd))(?:{WSC}*+\)|(?P<of>{WSC}++of(?!{IDENT_CHAR}|\\){WSC}*+))
 '''
 # Pseudo class `nth-of-type` (`:nth-of-type(an+b)`, `:first-of-type`, etc.)
 PAT_PSEUDO_NTH_TYPE = fr'''
@@ -216,15 +217,15 @@ PAT_PSEUDO_CONTAINS = fr'{PAT_PSEUDO_CLASS_SPECIAL}(?P<values>{VALUE}(?:{WSC}*+,
 
 # Regular expressions
 # CSS escape pattern
-RE_CSS_ESC = re.compile(fr'(?:(\\[a-f0-9]{{1,6}}+{WSC}?+)|(\\[^\r\n\f])|(\\$))', re.I)
-RE_CSS_STR_ESC = re.compile(fr'(?:(\\[a-f0-9]{{1,6}}+{WS}?+)|(\\[^\r\n\f])|(\\$)|(\\{NEWLINE}))', re.I)
+RE_CSS_ESC = re.compile(fr'(?:(\\[a-f0-9]{{1,6}}+{WSC}?+)|(\\[^\r\n\f])|(\\\Z))', re.I)
+RE_CSS_STR_ESC = re.compile(fr'(?:(\\[a-f0-9]{{1,6}}+{WS}?+)|(\\[^\r\n\f])|(\\\Z)|(\\{NEWLINE}))', re.I)
 # Pattern to break up `nth` specifiers
 RE_NTH = re.compile(fr'(?P<s1>[-+])?+(?P<a>[0-9]++n?+|n)(?:(?<=n){WSC}*+(?P<s2>[-+]){WSC}*+(?P<b>[0-9]++))?+', re.I)
 # Pattern to iterate multiple values.
-RE_VALUES = re.compile(fr'(?:(?P<value>{VALUE})|(?P<split>{WSC}*+,{WSC}*+))', re.X)
+RE_VALUES = re.compile(fr'(?:(?P<value>{VALUE})|(?P<split>{WSC}*+,{WSC}*+))', re.I | re.X)
 # Whitespace checks
 RE_WS = re.compile(WS)
-RE_CUSTOM = re.compile(fr'^{PAT_PSEUDO_CLASS_CUSTOM}$', re.X)
+RE_CUSTOM = re.compile(fr'^{PAT_PSEUDO_CLASS_CUSTOM}\Z', re.X)
 RE_PSEUDO_CLASS_SPECIAL = re.compile(PAT_PSEUDO_CLASS_SPECIAL, re.I | re.X | re.U)
 RE_PSEUDO_IGNORE = re.compile(PAT_PSEUDO_CLASS, re.X | re.I | re.U)
 
@@ -428,7 +429,7 @@ class SpecialPseudoPattern(SelectorPattern):
 
         m = RE_PSEUDO_CLASS_SPECIAL.match(selector, index)
         if m:
-            pattern = self.patterns.get(util.lower(css_unescape(m.group('name'))))
+            pattern = self.patterns.get(util.ascii_lower(css_unescape(m.group('name'))))
             if pattern:
                 return pattern.match(selector, index, flags)
         return None
@@ -852,7 +853,9 @@ class CSSParser:
         self.debug = self.flags & util.DEBUG
         self.nostrict = self.flags & util.NOSTRICT
         self.custom = custom
-        self.ignore = frozenset([] if ignore is None else ignore)
+        # Names are compared as the parser recognizes pseudo-classes: with CSS escapes resolved and ASCII letters in
+        # lowercase. Otherwise, writing a name with an escape, such as `:h\61 s()`, would get past it.
+        self.ignore = frozenset([] if ignore is None else (util.ascii_lower(css_unescape(name)) for name in ignore))
         self.count = 0
         self.maxsel = max_selectors
 
@@ -867,7 +870,7 @@ class CSSParser:
         """Create attribute selector from the returned regex match."""
 
         op = m.group('cmp')
-        case = util.lower(m.group('case')) if m.group('case') else None
+        case = util.ascii_lower(m.group('case')) if m.group('case') else None
         ns = css_unescape(m.group('attr_ns')[:-1]) if m.group('attr_ns') else ''
         attr = css_unescape(m.group('attr_name'))
         html_insensitive = False
@@ -877,7 +880,7 @@ class CSSParser:
 
         if case:
             ignore_case = case == 'i'
-        elif util.lower(attr) in HTML_CASE_INSENSITIVE_ATTRIBUTES:
+        elif util.ascii_lower(attr) in HTML_CASE_INSENSITIVE_ATTRIBUTES:
             ignore_case = True
             html_insensitive = True
         else:
@@ -885,7 +888,7 @@ class CSSParser:
 
         if op:
             value = css_unescape(m.group('value'))
-            pattern = self.parse_attribute_pattern(op, util.lower(value) if ignore_case else value)
+            pattern = self.parse_attribute_pattern(op, util.ascii_lower(value) if ignore_case else value)
             if html_insensitive:
                 # Outside HTML, the value is matched case sensitive.
                 pattern2 = self.parse_attribute_pattern(op, value)
@@ -956,7 +959,7 @@ class CSSParser:
         set it to `None` in the dictionary so we can avoid an infinite loop.
         """
 
-        pseudo = util.lower(css_unescape(m.group('name')))
+        pseudo = util.ascii_lower(css_unescape(m.group('name')))
         selector = self.custom.get(pseudo) if self.custom is not None else None
         if selector is None:
             raise SelectorSyntaxError(
@@ -985,7 +988,7 @@ class CSSParser:
 
         context = None
         complex_pseudo = False
-        pseudo = util.lower(css_unescape(m.group('name')))
+        pseudo = util.ascii_lower(css_unescape(m.group('name')))
         if m.group('open'):
             complex_pseudo = True
         if complex_pseudo and pseudo in PSEUDO_COMPLEX:
@@ -1068,8 +1071,8 @@ class CSSParser:
             postfix = '_child'
         else:
             postfix = '_type'
-        mdict['name'] = util.lower(css_unescape(mdict['name']))
-        content = util.lower(mdict.get('nth' + postfix))
+        mdict['name'] = util.ascii_lower(css_unescape(mdict['name']))
+        content = util.ascii_lower(cast(str, mdict.get('nth' + postfix)))
         if content == 'even':
             # 2n
             s1 = 2
@@ -1097,8 +1100,16 @@ class CSSParser:
                 _s2 = '-'
             if nth_parts.group('b'):
                 _s2 += nth_parts.group('b')
-            s1 = int(_s1, 10) if _s1 else 0
-            s2 = int(_s2, 10) if _s2 else 0
+            try:
+                s1 = int(_s1, 10) if _s1 else 0
+                s2 = int(_s2, 10) if _s2 else 0
+            except ValueError as e:
+                # `int()` refuses strings with more digits than `sys.get_int_max_str_digits()`.
+                raise SelectorSyntaxError(
+                    f"Value in '{mdict['name']}' is too large",
+                    self.pattern,
+                    m.start(0)
+                ) from e
 
         pseudo_sel = mdict['name']
         if postfix == '_child':
@@ -1279,7 +1290,7 @@ class CSSParser:
     def parse_pseudo_contains(self, sel: _Selector, m: Match[str], has_selector: bool) -> bool:
         """Parse contains."""
 
-        pseudo = util.lower(css_unescape(m.group('name')))
+        pseudo = util.ascii_lower(css_unescape(m.group('name')))
         if pseudo == ":contains":
             warnings.warn(  # noqa: B028
                 "The pseudo class ':contains' is deprecated, ':-soup-contains' should be used moving forward.",
@@ -1311,7 +1322,7 @@ class CSSParser:
     def parse_pseudo_dir(self, sel: _Selector, m: Match[str], has_selector: bool) -> bool:
         """Parse pseudo direction."""
 
-        value = util.lower(css_unescape(m.group('dir')))
+        value = util.ascii_lower(css_unescape(m.group('dir')))
         if value == 'ltr':
             sel.flags |= ct.SEL_DIR_LTR
         elif value == 'rtl':
@@ -1347,7 +1358,7 @@ class CSSParser:
             # Handle parts
             if self.ignore:
                 mi = RE_PSEUDO_IGNORE.match(m.group(0))
-                if mi is not None and mi.group('name').lower() in self.ignore:
+                if mi is not None and util.ascii_lower(css_unescape(mi.group('name'))) in self.ignore:
                     raise SelectorSyntaxError(
                         f"The selector '{mi.group('name')}' at position {m.start(0)}, has been disallowed",
                         self.pattern,

@@ -1,104 +1,88 @@
 #!/usr/bin/env python3
-"""Throttled single-stock screen refresh.
+"""Refresh the momentum screen and persist fresh data to data/latest_screen.json.
 
-Yahoo blocks BULK downloads (yf.download of many tickers at once → 429/empty),
-but single-stock downloads sometimes succeed in intermittent windows. This
-script downloads ~15 liquid large-caps ONE AT A TIME with throttle + retry,
-reuses compute_metrics from yfinance_backend.py, and emits a latest_screen.json-
-shaped result so it can be published.
+Runs scripts/yfinance_backend.py (using the vendored pylibs) to scan the full
+Nifty universe with the real technical + market-cap filters, then atomically
+writes the result to data/latest_screen.json — so the app serves fresh data
+even after a dev-server restart. The /api/screen route otherwise only caches
+the scan in-memory, which is wiped on every restart (the cause of "the screen
+shows stale data after a refresh").
 
-Usage: PYTHONPATH=/home/z/my-project/pylibs python3 scripts/refresh_screen.py
+Usage:
+  python3 scripts/refresh_screen.py                    # topN=30, default filters
+  python3 scripts/refresh_screen.py 50                 # topN=50
+  python3 scripts/refresh_screen.py 30 55 300 30000    # topN rsiMin mcapMin volMin
 """
-import sys, os, json, time, traceback
-sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__))))
-sys.path.insert(0, "/home/z/my-project/pylibs")
+import json, os, sys, subprocess, datetime, tempfile
 
-import yfinance as yf
-import pandas as pd
-# Reuse the existing indicator + CSV-lookup logic (do NOT reimplement).
-from yfinance_backend import compute_metrics, _lookup_csv  # noqa: E402
-
-# Liquid large-caps — more likely to be served by Yahoo than the long tail.
-LIQUID = [
-    "RELIANCE", "TCS", "HDFCBANK", "INFY", "ICICIBANK", "HINDUNILVR", "SBIN",
-    "BHARTIARTL", "ITC", "KOTAKBANK", "LT", "AXISBANK", "MARUTI", "ASIANPAINT",
-    "TITAN", "TATAMOTORS", "TATASTEEL", "WIPRO", "HCLTECH", "SUNPHARMA",
-    "ULTRACEMCO", "NESTLEIND", "BAJFINANCE", "ADANIENT", "POWERGRID",
-]
-
-
-def fetch_one(sym: str, retries: int = 2):
-    """Download 1y daily for one symbol; return df or None."""
-    tkr = f"{sym}.NS"
-    for attempt in range(retries):
-        try:
-            df = yf.download(tkr, period="1y", interval="1d",
-                             progress=False, threads=False, auto_adjust=False)
-            if df is not None and len(df) >= 220:
-                return df
-        except Exception:
-            pass
-        time.sleep(3)  # backoff before retry
-    return None
+ROOT = "/home/z/my-project"
+PYLIBS = os.path.join(ROOT, "pylibs")
+BACKEND = os.path.join(ROOT, "scripts", "yfinance_backend.py")
+OUT_PATH = os.path.join(ROOT, "data", "latest_screen.json")
 
 
 def main():
-    results = []
-    ok = 0
-    fail = 0
-    for i, sym in enumerate(LIQUID):
-        df = fetch_one(sym)
-        if df is None:
-            fail += 1
-            print(f"[{i+1}/{len(LIQUID)}] {sym}: FAIL (no data / Yahoo blocked)", file=sys.stderr)
-            time.sleep(2)
-            continue
-        try:
-            m = compute_metrics(sym, df)
-            if not m:
-                fail += 1
-                print(f"[{i+1}/{len(LIQUID)}] {sym}: FAIL (metrics)", file=sys.stderr)
-                time.sleep(2)
-                continue
-            csv_info = _lookup_csv(sym)
-            row = {**m, **{
-                "symbol": sym,
-                "longName": csv_info.get("longName", sym),
-                "sector": csv_info.get("sector", "—"),
-                "industry": csv_info.get("industry", "—"),
-                "marketCapCr": csv_info.get("marketCapCr", 0),
-            }}
-            results.append(row)
-            ok += 1
-            print(f"[{i+1}/{len(LIQUID)}] {sym}: OK lastDate={df.index[-1].date()} "
-                  f"close={float(df['Close'].iloc[-1]):.2f} mom={row.get('momentumScore',0):.1f}",
-                  file=sys.stderr)
-        except Exception as e:
-            fail += 1
-            print(f"[{i+1}/{len(LIQUID)}] {sym}: FAIL ({e})", file=sys.stderr)
-        time.sleep(2)  # throttle between stocks
+    top_n = int(sys.argv[1]) if len(sys.argv) > 1 else 30
+    rsi_min = float(sys.argv[2]) if len(sys.argv) > 2 else 50
+    mcap_min = float(sys.argv[3]) if len(sys.argv) > 3 else 200
+    vol_min = float(sys.argv[4]) if len(sys.argv) > 4 else 20000
+    filters = {"rsi_min": rsi_min, "mcap_min_cr": mcap_min, "vol_min": vol_min}
 
-    results.sort(key=lambda r: r.get("momentumScore", 0), reverse=True)
-    top10 = results[:10]
-    out = {
-        "universeSize": len(LIQUID),
-        "passedData": ok,
-        "passedTech": ok,
-        "passedMc": ok,
-        "top10": top10,
-        "runAt": pd.Timestamp.now(tz="UTC").isoformat(),
-        "publishedAt": pd.Timestamp.now(tz="Asia/Kolkata").isoformat(),
-        "topN": 10,
-        "filters": {"rsi_min": 50, "mcap_min_cr": 200, "vol_min": 20000},
-        "backend": "local-python-throttled",
-        "refreshStats": {"attempted": len(LIQUID), "succeeded": ok, "failed": fail},
-    }
-    print(json.dumps(out, default=str))
+    env = {**os.environ, "PYTHONPATH": PYLIBS}
+    cmd = [sys.executable, BACKEND, "screen", str(top_n), json.dumps(filters)]
+    print(f"[refresh] running yfinance_backend.py screen topN={top_n} "
+          f"filters={filters} (takes ~2-4 min)…", flush=True)
+    try:
+        proc = subprocess.run(cmd, env=env, capture_output=True, text=True,
+                              timeout=420, cwd=ROOT)
+    except subprocess.TimeoutExpired:
+        print("[refresh] backend timed out after 420s", file=sys.stderr)
+        sys.exit(2)
+
+    if proc.returncode != 0:
+        print(f"[refresh] backend exited {proc.returncode}", file=sys.stderr)
+        print(proc.stderr[-800:], file=sys.stderr)
+        sys.exit(1)
+    if proc.stderr:
+        print("[refresh] backend stderr (tail):", proc.stderr[-300:], flush=True)
+
+    # The backend prints the result as the last JSON line of stdout.
+    data = None
+    for line in reversed(proc.stdout.strip().split("\n")):
+        line = line.strip()
+        if line.startswith("{"):
+            try:
+                data = json.loads(line)
+                break
+            except Exception:
+                continue
+    if not data:
+        print("[refresh] no JSON found in backend stdout", file=sys.stderr)
+        print(proc.stdout[-400:], file=sys.stderr)
+        sys.exit(1)
+    if data.get("error") and not data.get("top10"):
+        print(f"[refresh] backend returned error: {data['error']}", file=sys.stderr)
+        sys.exit(1)
+
+    data["publishedAt"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+    # Atomic write so a crash mid-write never leaves a half-written file.
+    os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(OUT_PATH), suffix=".json")
+    with os.fdopen(fd, "w") as f:
+        json.dump(data, f, indent=2, default=str)
+    os.replace(tmp, OUT_PATH)
+
+    print(f"[refresh] WROTE {OUT_PATH}", flush=True)
+    print(f"  runAt       : {data.get('runAt')}")
+    print(f"  publishedAt : {data.get('publishedAt')}")
+    print(f"  universeSize: {data.get('universeSize')}  "
+          f"passedData: {data.get('passedData')}  "
+          f"passedTech: {data.get('passedTech')}  "
+          f"passedMc: {data.get('passedMc')}")
+    syms = [s.get("symbol") for s in data.get("top10", [])[:top_n]]
+    print(f"  top{top_n} symbols: {syms}")
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except Exception:
-        traceback.print_exc()
-        sys.exit(1)
+    main()

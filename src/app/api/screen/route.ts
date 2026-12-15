@@ -46,6 +46,23 @@ let lastSuccessful: CacheEntry | null = null;
 let refreshing: Promise<void> | null = null;
 let refreshingKey: string | null = null;
 
+// Persist a fresh (non-published) scan to data/latest_screen.json so a
+// dev-server restart still serves fresh data instead of falling back to an
+// old published snapshot. Atomic-ish write; never throws (best-effort).
+async function persistScreenToDisk(data: any) {
+  try {
+    if (!data || data.backend === "published") return;
+    const fsAsync = await import("fs/promises");
+    const pathAsync = await import("path");
+    const filePath = pathAsync.join(process.cwd(), "data", "latest_screen.json");
+    const payload = { ...data, publishedAt: new Date().toISOString() };
+    await fsAsync.writeFile(filePath, JSON.stringify(payload, null, 2));
+    console.log("[screen] persisted fresh scan to data/latest_screen.json");
+  } catch (e: any) {
+    console.log("[screen] persist failed:", e.message);
+  }
+}
+
 export async function GET(req: Request) {
   const start = Date.now();
   const url = new URL(req.url);
@@ -90,17 +107,20 @@ export async function GET(req: Request) {
         warning: "Refreshing in background — fresh data appears shortly.",
       });
     }
-    // No data anywhere — block on synchronous scan (first load only)
+    // No data anywhere — block on synchronous scan (first load only).
+    // LIVE sources first; the stale published snapshot is the LAST resort so a
+    // refresh actually produces fresh data instead of silently serving an old one.
     let result: any = null;
     if (IS_SANDBOX) result = await tryLocalPython(topN, rsiMin, mcapMin, volMin, start);
-    if (!result) result = await tryPublishedScreen(topN, start);
     if (!result && RENDER_URL) result = await tryRenderBackend(topN, rsiMin, mcapMin, volMin, start);
     if (!result) result = await tryCsvScreen(topN, rsiMin, mcapMin, volMin, start);
     if (!result) result = await tryTypeScript(topN, rsiMin, mcapMin, volMin, start);
+    if (!result) result = await tryPublishedScreen(topN, start);
     if (result) {
       cache.set(cacheKey, { data: result, ts: Date.now() });
       lastSuccessful = { data: result, ts: Date.now() };
-      console.log(`[screen] sync (first-load) scan done in ${Date.now() - start}ms`);
+      if (result.backend !== "published") await persistScreenToDisk(result);
+      console.log(`[screen] sync (first-load) scan done in ${Date.now() - start}ms via ${result.backend || "?"}`);
       return NextResponse.json({
         ...result, sync: true,
         elapsedMs: Date.now() - start,
@@ -123,19 +143,39 @@ export async function GET(req: Request) {
     refreshingKey = cacheKey;
     refreshing = (async () => {
       const rStart = Date.now();
+      const tried: string[] = [];
       try {
         let result: any = null;
-        if (IS_SANDBOX) result = await tryLocalPython(topN, rsiMin, mcapMin, volMin, rStart);
-        if (!result) result = await tryPublishedScreen(topN, rStart);
-        if (!result && RENDER_URL) result = await tryRenderBackend(topN, rsiMin, mcapMin, volMin, rStart);
-        if (!result) result = await tryCsvScreen(topN, rsiMin, mcapMin, volMin, rStart);
-        if (!result) result = await tryTypeScript(topN, rsiMin, mcapMin, volMin, rStart);
+        // LIVE sources first — a refresh's job is fresh data. The stale
+        // published snapshot is the LAST resort (it was previously 2nd, which
+        // short-circuited the chain and served 4-day-old data as "refreshed").
+        if (IS_SANDBOX) {
+          result = await tryLocalPython(topN, rsiMin, mcapMin, volMin, rStart);
+          tried.push(`local-python:${result ? "ok" : "fail"}`);
+        }
+        if (!result && RENDER_URL) {
+          result = await tryRenderBackend(topN, rsiMin, mcapMin, volMin, rStart);
+          tried.push(`render:${result ? "ok" : "fail"}`);
+        }
+        if (!result) {
+          result = await tryCsvScreen(topN, rsiMin, mcapMin, volMin, rStart);
+          tried.push(`csv-typescript:${result ? "ok" : "fail"}`);
+        }
+        if (!result) {
+          result = await tryTypeScript(topN, rsiMin, mcapMin, volMin, rStart);
+          tried.push(`typescript:${result ? "ok" : "fail"}`);
+        }
+        if (!result) {
+          result = await tryPublishedScreen(topN, rStart);
+          tried.push(`published:${result ? "ok(stale)" : "fail"}`);
+        }
         if (result) {
           cache.set(cacheKey, { data: result, ts: Date.now() });
           lastSuccessful = { data: result, ts: Date.now() };
-          console.log(`[screen] background refresh done in ${Date.now() - rStart}ms`);
+          if (result.backend !== "published") await persistScreenToDisk(result);
+          console.log(`[screen] background refresh done in ${Date.now() - rStart}ms via ${result.backend || "?"} — tried: ${tried.join(", ")}`);
         } else {
-          console.log(`[screen] background refresh found no data after ${Date.now() - rStart}ms`);
+          console.log(`[screen] background refresh found no data after ${Date.now() - rStart}ms — tried: ${tried.join(", ")}`);
         }
       } catch (e) {
         console.log(`[screen] background refresh error:`, (e as Error).message);
@@ -259,29 +299,52 @@ async function tryPublishedScreen(topN: number, start: number) {
     };
   };
 
-  try {
-    // 1. Fetch from GitHub raw URL FIRST (runtime — always reflects the latest push,
-    //    so fresh data appears on Vercel without a redeploy). Cache-bust to dodge
-    //    any CDN caching of the raw file.
-    const bust = Date.now().toString(36);
-    const githubRes = await fetch(
-      `https://raw.githubusercontent.com/koushikr128-rgb/momentum-app/main/data/latest_screen.json?t=${bust}`,
-      { cache: "no-store", signal: AbortSignal.timeout(8000) }
-    ).catch(() => null);
-    if (githubRes && githubRes.ok) {
-      const data = await githubRes.json();
-      if (data && data.top10 && data.top10.length > 0) return sliceToTopN(data);
-    }
+  // Read the local file (instant) + the GitHub raw mirror (cache-busted) in
+  // parallel, then return the NEWER snapshot. Local-first alone would serve a
+  // stale baked file on Vercel; GitHub-first alone serves a stale remote mirror
+  // in the sandbox right after a local refresh — so comparing timestamps is the
+  // only correct choice.
+  const tsOf = (d: any) => {
+    const t = d?.publishedAt || d?.runAt;
+    const n = t ? Date.parse(t) : 0;
+    return Number.isFinite(n) ? n : 0;
+  };
 
-    // 2. Fallback: local baked file (baked into the Vercel deployment at build time)
-    const fs = await import("fs/promises");
-    const path = await import("path");
-    const filePath = path.join(process.cwd(), "data", "latest_screen.json");
-    const fileContent = await fs.readFile(filePath, "utf-8").catch(() => null);
-    if (!fileContent) return null;
-    const data = JSON.parse(fileContent);
-    if (!data || !data.top10 || data.top10.length === 0) return null;
-    return sliceToTopN(data);
+  const localP = (async () => {
+    try {
+      const fsAsync = await import("fs/promises");
+      const pathAsync = await import("path");
+      const filePath = pathAsync.join(process.cwd(), "data", "latest_screen.json");
+      const raw = await fsAsync.readFile(filePath, "utf-8");
+      const d = JSON.parse(raw);
+      return d && d.top10 && d.top10.length > 0 ? d : null;
+    } catch {
+      return null;
+    }
+  })();
+
+  const githubP = (async () => {
+    try {
+      const bust = Date.now().toString(36);
+      const res = await fetch(
+        `https://raw.githubusercontent.com/koushikr128-rgb/momentum-app/main/data/latest_screen.json?t=${bust}`,
+        { cache: "no-store", signal: AbortSignal.timeout(8000) }
+      ).catch(() => null);
+      if (res && res.ok) {
+        const d = await res.json();
+        return d && d.top10 && d.top10.length > 0 ? d : null;
+      }
+    } catch {
+      /* fall through */
+    }
+    return null;
+  })();
+
+  try {
+    const [local, github] = await Promise.all([localP, githubP]);
+    const newest = tsOf(github) > tsOf(local) ? github : local;
+    if (!newest) return null;
+    return sliceToTopN(newest);
   } catch {
     return null;
   }
