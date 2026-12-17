@@ -24,10 +24,22 @@ export const maxDuration = 180; // allow synchronous ~105s scan for ?sync=1 (exp
 // Portable Python locations (resolve relative to the app root, never hardcoded).
 // On cloud deploys (Vercel/ZCode) the script or pylibs won't exist — tryLocalPython
 // detects that and skips immediately instead of wasting a 10s timeout + a failed pip install.
-const PYTHON = process.env.PYTHON || "python3";
+// Prefer the venv Python 3.12 — pylibs' numpy is built for 3.12, but the
+// system /usr/bin/python3 is 3.13 here and can't load the 3.12 .so. Resolving
+// "python3" to 3.13 silently broke the screen scan + regime Python backend.
+const PYTHON = process.env.PYTHON
+  || (fs.existsSync("/home/z/.venv/bin/python3") ? "/home/z/.venv/bin/python3" : "python3");
 const SCRIPT = path.join(process.cwd(), "scripts", "yfinance_backend.py");
 const PY_LIBS = path.join(process.cwd(), "pylibs");
-const PY_ENV = { ...process.env, PYTHONPATH: PY_LIBS };
+// Defensive: pin curl_cffi to the system CA bundle so yfinance SSL works even if
+// certifi's cacert.pem goes missing (it did once, breaking all downloads).
+const SYSTEM_CA_SCREEN = fs.existsSync("/etc/ssl/certs/ca-certificates.crt")
+  ? "/etc/ssl/certs/ca-certificates.crt" : undefined;
+const PY_ENV = {
+  ...process.env,
+  PYTHONPATH: PY_LIBS,
+  ...(SYSTEM_CA_SCREEN ? { CURL_CA_BUNDLE: SYSTEM_CA_SCREEN, SSL_CERT_FILE: SYSTEM_CA_SCREEN } : {}),
+};
 // True only when the Python backend + its vendored deps actually exist on this machine.
 const LOCAL_PYTHON_READY = fs.existsSync(SCRIPT) && fs.existsSync(PY_LIBS);
 
@@ -389,9 +401,14 @@ async function tryLocalPython(topN: number, rsiMin: number, mcapMin: number, vol
     if (!checkOut.includes("OK")) {
       // yfinance not installed — install to the persistent project dir, return null (will fall through to published data)
       console.log("[screen] yfinance missing — installing in background...");
+      // Install into the venv site-packages (NOT pylibs): a --target install of
+      // numpy into pylibs once left a broken C-extension ("No module named
+      // numpy._core._multiarray_umath") that crashed every scan. The venv already
+      // has numpy 2.1.3 + pandas, so pip skips them; only yfinance + curl_cffi
+      // are added. 180s timeout so the install actually completes.
       execFileAsync(
-        PYTHON, ["-m", "pip", "install", "yfinance", "curl_cffi", "pandas", "numpy", "--quiet", "--target", PY_LIBS],
-        { timeout: 120_000, env: PY_ENV }
+        PYTHON, ["-m", "pip", "install", "--quiet", "yfinance", "curl_cffi"],
+        { timeout: 180_000, env: PY_ENV }
       ).then(() => console.log("[screen] yfinance installed in background")).catch(() => {});
       return null; // Fall through to published data or CSV fallback
     }

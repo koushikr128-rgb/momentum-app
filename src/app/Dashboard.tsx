@@ -507,13 +507,13 @@ export default function Home() {
       setScreen(data);
       setAllocDirty(true);
       if (!silent) {
-        if (data.refreshing) {
-          toast({ title: "📡 Refreshing in background", description: "Showing cached data — fresh scan runs in the background and appears automatically in ~45s." });
-        } else if (data.error) {
+        // "Refreshing in background" / "Showing cached data" notices removed by
+        // request — the refresh now runs silently on the main page and fresh data
+        // swaps in automatically (background-poll useEffect + the subtle
+        // "Refreshing…" badge). Only surface real errors + the final success.
+        if (data.error) {
           toast({ title: "Screen failed — Yahoo rate-limited", description: data.error.slice(0, 100), variant: "destructive" });
-        } else if (data.warning) {
-          toast({ title: "Showing cached data", description: data.warning.slice(0, 100) });
-        } else {
+        } else if (!data.refreshing) {
           const label = mode === "bridge" ? "Bridge screen" : "Screen";
           const desc = (data as any).sync
             ? `✅ Live data — ${data.top10.length} stocks in Top ${n}`
@@ -3281,29 +3281,28 @@ function ScreenPanel({ screen, running, topN, filters, elapsedMs, prevScreenSymb
   }
   return (
     <div className="space-y-4">
-      {/* Error/warning banner — Yahoo rate-limited or showing stale/fallback data */}
-      {(screen.error || screen.warning) && (
-        <Card className={`card-pastel ${screen.error ? "border-red-300/60 bg-red-50/50" : "border-amber-300/60 bg-amber-50/50"}`}>
+      {/* Subtle "Refreshing…" indicator — replaces the old stale-data notice. The
+       // refresh runs silently on the main page; fresh data swaps in automatically
+       // when the background scan completes (no "Click Run Screen" prompt). */}
+      {screen.refreshing && !screen.error && (
+        <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/40 rounded-md px-3 py-1.5 w-fit">
+          <RefreshCw className="w-3 h-3 animate-spin" />
+          <span>Refreshing…</span>
+        </div>
+      )}
+      {/* Error banner — real failures only. Title reflects the actual cause
+       // (rate-limit/429 vs a generic scan error) instead of always saying
+       // "Yahoo rate-limited", which once mislabeled a numpy/Python crash. */}
+      {screen.error && (
+        <Card className="card-pastel border-red-300/60 bg-red-50/50">
           <CardContent className="p-4 flex items-start gap-3">
-            <AlertTriangle className={`w-5 h-5 shrink-0 mt-0.5 ${screen.error ? "text-red-600" : "text-amber-600"}`} />
+            <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-red-600" />
             <div className="flex-1">
-              <p className={`text-sm font-medium ${screen.error ? "text-red-900" : "text-amber-900"}`}>
-                {screen.error
-                  ? "Yahoo Finance rate-limited"
-                  : screen.fallback
-                    ? "Showing fallback data"
-                    : screen.stale
-                      ? "Showing cached data"
-                      : "Notice"}
+              <p className="text-sm font-medium text-red-900">
+                {/rate.?limit|429|yahoo/i.test(screen.error) ? "Yahoo Finance rate-limited" : "Screen error"}
               </p>
-              <p className={`text-xs mt-1 ${screen.error ? "text-red-700" : "text-amber-700"}`}>
-                {screen.error || screen.warning}
-              </p>
-              <p className={`text-xs mt-2 ${screen.error ? "text-red-600" : "text-amber-600"}`}>
-                {screen.error
-                  ? "The screen will auto-retry. You can also click \"Run Screen\" again in a minute."
-                  : "Data below is from an earlier successful fetch. Click \"Run Screen\" to try fetching fresh data."}
-              </p>
+              <p className="text-xs mt-1 text-red-700">{screen.error}</p>
+              <p className="text-xs mt-2 text-red-600">The screen will auto-retry. You can also click "Run Screen" again in a minute.</p>
             </div>
           </CardContent>
         </Card>

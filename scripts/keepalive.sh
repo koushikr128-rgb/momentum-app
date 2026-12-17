@@ -14,6 +14,12 @@ LOG="$ROOT/data/keepalive.log"
 ts() { date '+%Y-%m-%d %H:%M:%S%z'; }
 log() { echo "[$(ts)] $*" >> "$LOG"; }
 
+# Prefer the venv Python 3.12 — pylibs' numpy is built for 3.12, but the system
+# /usr/bin/python3 is 3.13 here and can't load the 3.12 .so. Falling back to
+# "python3" would silently break the pylibs health check + the data refresh.
+PY=/home/z/.venv/bin/python3
+[ -x "$PY" ] || PY=python3
+
 mkdir -p "$ROOT/data"
 # Only one keepalive at a time (a refresh takes ~3 min; don't overlap).
 exec 9>/tmp/keepalive.lock
@@ -46,17 +52,19 @@ else
   log "dev server OK on :3000"
 fi
 
-# 2. pylibs numpy importable? (catches a Python-version bump breaking the .so)
-if ! PYTHONPATH="$ROOT/pylibs" python3 -c "import numpy" >/dev/null 2>&1; then
-  log "pylibs numpy broken on $(python3 --version 2>&1) — reinstalling"
+# 2. pylibs healthy? (numpy importable + certifi CA bundle present). Catches a
+#    Python-version bump breaking the .so AND the cacert.pem-gone-missing case
+#    that once broke all yfinance SSL handshakes.
+if ! PYTHONPATH="$ROOT/pylibs" "$PY" -c "import numpy, yfinance; import certifi, os; assert os.path.exists(certifi.where())" >/dev/null 2>&1; then
+  log "pylibs broken (numpy/yfinance/certifi) on $("$PY" --version 2>&1) — reinstalling"
   cd "$ROOT"
-  for pkg in numpy pandas curl_cffi cffi lxml charset_normalizer websockets yfinance; do
+  for pkg in numpy pandas curl_cffi cffi lxml charset_normalizer websockets yfinance certifi; do
     rm -rf "pylibs/$pkg" "pylibs/${pkg}.libs" "pylibs/${pkg}-*.dist-info" "pylibs/${pkg//_/-}-*.dist-info" 2>/dev/null
   done
   rm -f pylibs/_cffi_backend.cpython-*.so 2>/dev/null
-  python3 -m pip install --target "$ROOT/pylibs" --upgrade \
-    numpy pandas yfinance curl_cffi cffi lxml charset_normalizer websockets >> "$LOG" 2>&1
-  if PYTHONPATH="$ROOT/pylibs" python3 -c "import numpy, yfinance" >/dev/null 2>&1; then
+  "$PY" -m pip install --target "$ROOT/pylibs" --upgrade \
+    numpy pandas yfinance curl_cffi cffi lxml charset_normalizer websockets certifi >> "$LOG" 2>&1
+  if PYTHONPATH="$ROOT/pylibs" "$PY" -c "import numpy, yfinance; import certifi, os; assert os.path.exists(certifi.where())" >/dev/null 2>&1; then
     log "pylibs repaired"
   else
     log "ERROR: pylibs reinstall failed — screen scan will fall back to published data"
@@ -77,7 +85,7 @@ AGE_H=$(( AGE_S / 3600 ))
 if [ "$AGE_S" -gt 14400 ]; then
   log "latest_screen.json ${AGE_H}h old — refreshing"
   cd "$ROOT"
-  if python3 scripts/refresh_screen.py 30 50 200 20000 >> "$LOG" 2>&1; then
+  if "$PY" scripts/refresh_screen.py 30 50 200 20000 >> "$LOG" 2>&1; then
     log "refresh OK"
   else
     log "WARN: refresh failed (Yahoo rate-limited?) — serving existing snapshot"

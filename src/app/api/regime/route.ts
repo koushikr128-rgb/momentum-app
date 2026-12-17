@@ -103,11 +103,19 @@ async function fetchNiftyViaPython(): Promise<{
   }
   let pyStderr = "";
   try {
-    const python = process.env.PYTHON || "python3";
+    // Prefer the venv Python 3.12 — pylibs' numpy is built for 3.12, but the
+    // system /usr/bin/python3 is 3.13 here and can't load the 3.12 .so. Letting
+    // "python3" resolve to 3.13 was the cause of the CHOP/50% fallback.
+    const python = process.env.PYTHON
+      || (fs.existsSync("/home/z/.venv/bin/python3") ? "/home/z/.venv/bin/python3" : "python3");
     const { stdout, stderr } = await execAsync(`${python} ${pyScript} nifty`, {
       timeout: 25000,
       maxBuffer: 10 * 1024 * 1024,
-      env: { ...process.env, PYTHONPATH: pyLibs },
+      env: {
+        ...process.env,
+        PYTHONPATH: pyLibs,
+        ...(SYSTEM_CA ? { CURL_CA_BUNDLE: SYSTEM_CA, SSL_CERT_FILE: SYSTEM_CA } : {}),
+      },
     });
     if (stderr) {
       pyStderr = stderr.slice(0, 200);
@@ -214,6 +222,42 @@ const STALE_TTL_MS = 30 * 60 * 1000;
 let lastRegime: MarketRegime | null = null;
 let regimeHistory: MarketRegime[] = [];
 
+// Durable regime cache: persist the last successful regime to disk so a
+// dev-server restart (which wipes the in-memory cache) still serves recent
+// regime data instead of defaulting to CHOP/50% when live sources are briefly
+// unavailable (Yahoo 429 / Kite not connected / certifi CA bundle missing).
+const REGIME_CACHE_PATH = path.join(process.cwd(), "data", "regime_cache.json");
+const DISK_STALE_TTL_MS = 24 * 60 * 60 * 1000; // serve disk cache up to 24h old
+// System CA bundle — defensive fallback for curl_cffi if certifi's cacert.pem
+// ever goes missing again (it did once, breaking all yfinance SSL handshakes).
+const SYSTEM_CA = fs.existsSync("/etc/ssl/certs/ca-certificates.crt")
+  ? "/etc/ssl/certs/ca-certificates.crt"
+  : undefined;
+
+function loadRegimeFromDisk() {
+  try {
+    if (!fs.existsSync(REGIME_CACHE_PATH)) return;
+    const raw = fs.readFileSync(REGIME_CACHE_PATH, "utf-8");
+    const parsed = JSON.parse(raw);
+    if (parsed && parsed.state && typeof parsed.at === "number") {
+      cachedRegime = { state: parsed.state as RegimeState, at: parsed.at };
+      console.log(`[regime] loaded disk cache (age ${Math.round((Date.now() - parsed.at) / 60000)} min)`);
+    }
+  } catch (e: any) {
+    console.log("[regime] disk cache load failed:", e.message);
+  }
+}
+loadRegimeFromDisk();
+
+async function persistRegimeToDisk(state: RegimeState) {
+  try {
+    const fsAsync = await import("fs/promises");
+    await fsAsync.writeFile(REGIME_CACHE_PATH, JSON.stringify({ state, at: Date.now() }, null, 2));
+  } catch (e: any) {
+    console.log("[regime] disk persist failed:", e.message);
+  }
+}
+
 export async function GET(req: Request) {
   const sources = freshSources();
   try {
@@ -317,6 +361,7 @@ export async function GET(req: Request) {
             sources,
           };
           cachedRegime = { state: degradedState, at: Date.now() };
+          await persistRegimeToDisk(degradedState);
           return NextResponse.json(degradedState);
         } else {
           sources.kite_ohlc = { tried: true, ok: false, reason: "OHLC quote returned no last_price" };
@@ -327,22 +372,26 @@ export async function GET(req: Request) {
       }
     }
 
-    // Source 5: Stale cache
+    // Source 5: Stale cache (in-memory, backed by disk — loaded on startup).
+    // Serve up to 24h-old regime data as stale/degraded rather than falling to
+    // CHOP; the disk backing means a dev-server restart doesn't lose it.
     if (!niftyCandles) {
       sources.cache.tried = true;
-      if (cachedRegime && Date.now() - cachedRegime.at < STALE_TTL_MS) {
+      const cacheAgeMs = cachedRegime ? Date.now() - cachedRegime.at : Infinity;
+      if (cachedRegime && cacheAgeMs < DISK_STALE_TTL_MS) {
         sources.cache = { tried: true, ok: true };
+        const ageMin = Math.round(cacheAgeMs / 60000);
         const staleState: RegimeState = {
           ...cachedRegime.state,
           stale: true,
           status: "degraded",
           dataSource: "stale",
           sources,
-          description: `${cachedRegime.state.description} (cached — live data sources unavailable)`,
+          description: `${cachedRegime.state.description} (cached ${ageMin} min ago — live data sources unavailable)`,
         } as RegimeState;
         return NextResponse.json(staleState);
       } else {
-        sources.cache = { tried: true, ok: false, reason: "no fresh cache within 30 min" };
+        sources.cache = { tried: true, ok: false, reason: cachedRegime ? `cache ${Math.round(cacheAgeMs / 60000)} min old (>24h)` : "no cache on disk" };
       }
     }
 
@@ -412,6 +461,7 @@ export async function GET(req: Request) {
     }
 
     cachedRegime = { state, at: Date.now() };
+    await persistRegimeToDisk(state);
     return NextResponse.json(state);
   } catch (e: any) {
     console.error("[regime] Error:", e.message);

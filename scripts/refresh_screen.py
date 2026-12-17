@@ -28,8 +28,16 @@ def main():
     vol_min = float(sys.argv[4]) if len(sys.argv) > 4 else 20000
     filters = {"rsi_min": rsi_min, "mcap_min_cr": mcap_min, "vol_min": vol_min}
 
+    # Defensive: pin curl_cffi to the system CA bundle so yfinance SSL works even
+    # if certifi's cacert.pem goes missing (it did once, breaking all downloads).
     env = {**os.environ, "PYTHONPATH": PYLIBS}
-    cmd = [sys.executable, BACKEND, "screen", str(top_n), json.dumps(filters)]
+    if os.path.exists("/etc/ssl/certs/ca-certificates.crt"):
+        env["CURL_CA_BUNDLE"] = "/etc/ssl/certs/ca-certificates.crt"
+        env["SSL_CERT_FILE"] = "/etc/ssl/certs/ca-certificates.crt"
+    # Prefer the venv Python 3.12 for the subprocess (matches pylibs' 3.12
+    # wheels); sys.executable would be wrong if this script is invoked with 3.13.
+    py_bin = "/home/z/.venv/bin/python3" if os.path.exists("/home/z/.venv/bin/python3") else sys.executable
+    cmd = [py_bin, BACKEND, "screen", str(top_n), json.dumps(filters)]
     print(f"[refresh] running yfinance_backend.py screen topN={top_n} "
           f"filters={filters} (takes ~2-4 min)…", flush=True)
     try:

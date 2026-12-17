@@ -1,0 +1,49 @@
+{
+  "state": {
+    "regime": "RISK-ON",
+    "sizeMultiplier": 1,
+    "niftyClose": 25630.150390625,
+    "niftyChangePct": -0.14239785105791825,
+    "niftyAbove50dma": true,
+    "niftyAbove200dma": true,
+    "nifty50dma": 24444.3658984375,
+    "nifty200dma": 24011.00896484375,
+    "breadthPct": 76.08695652173914,
+    "breadthAdvancing": 35,
+    "breadthTotal": 46,
+    "volatilityPct": 16.133752925053916,
+    "description": "NIFTY above 50DMA & 200DMA with strong breadth — full capital deployment",
+    "recommendation": "Full position sizes. Favour breakouts and pullback entries.",
+    "flippedSessionsAgo": 0,
+    "previousRegime": null,
+    "asOf": "2026-12-17T06:52:29.703Z",
+    "dataSource": "python",
+    "status": "live",
+    "sources": {
+      "kite": {
+        "tried": true,
+        "ok": false,
+        "reason": "Kite historical fetch failed (insufficient permission or token expired)"
+      },
+      "yahoo": {
+        "tried": true,
+        "ok": false,
+        "reason": "chart endpoint returned no data (rate-limited HTTP 429 or blocked)"
+      },
+      "python": {
+        "tried": true,
+        "ok": true,
+        "candles": 246
+      },
+      "kite_ohlc": {
+        "tried": false,
+        "ok": false
+      },
+      "cache": {
+        "tried": false,
+        "ok": false
+      }
+    }
+  },
+  "at": 1797490349703
+}
