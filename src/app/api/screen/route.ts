@@ -75,6 +75,19 @@ async function persistScreenToDisk(data: any) {
   }
 }
 
+// The scan works the full universe regardless of topN (topN only slices the
+// result), so we scan ONCE with the max (50) and slice per request. This fixes
+// "does not refresh": topN had been baked into the cache key, so the Dashboard
+// fetching topN=5/10/30 in parallel spawned 3+ scans of the SAME universe →
+// Yahoo rate-limited the parallel hits → scans hung → refreshing never cleared.
+// One scan, one cache entry (keyed by filters only), sliced on serve.
+const SCAN_TOP_N = 50;
+function sliceTopN(data: any, topN: number) {
+  if (!data) return data;
+  const rows = Array.isArray(data.top10) ? data.top10.slice(0, topN) : [];
+  return { ...data, top10: rows.map((s: any, i: number) => ({ ...s, rank: i + 1 })), topN };
+}
+
 export async function GET(req: Request) {
   const start = Date.now();
   const url = new URL(req.url);
@@ -83,7 +96,9 @@ export async function GET(req: Request) {
   const mcapMin = Number(url.searchParams.get("mcapMin") || "200");
   const volMin = Number(url.searchParams.get("volMin") || "20000");
 
-  const cacheKey = `${topN}-${rsiMin}-${mcapMin}-${volMin}`;
+  // topN is NOT in the key (see SCAN_TOP_N / sliceTopN) — all topN values share
+  // one cache entry + one scan, so parallel topN requests don't hammer Yahoo.
+  const cacheKey = `${rsiMin}-${mcapMin}-${volMin}`;
   const cached = cache.get(cacheKey);
   const cacheAge = cached ? Date.now() - cached.ts : Infinity;
 
@@ -98,7 +113,7 @@ export async function GET(req: Request) {
     if (existing) {
       triggerBackgroundRefresh();
       return NextResponse.json({
-        ...(existing as object),
+        ...sliceTopN(existing, topN),
         cached: true, refreshing: true,
         cacheAge: cached ? cacheAge : (lastSuccessful ? Date.now() - lastSuccessful.ts : 0),
         elapsedMs: Date.now() - start,
@@ -107,13 +122,13 @@ export async function GET(req: Request) {
       });
     }
     // First-ever load: try fast published fallback, else synchronous scan
-    const published = await tryPublishedScreen(topN, start);
+    const published = await tryPublishedScreen(SCAN_TOP_N,start);
     if (published) {
       cache.set(cacheKey, { data: published, ts: Date.now() });
       lastSuccessful = { data: published, ts: Date.now() };
       triggerBackgroundRefresh();
       return NextResponse.json({
-        ...published, refreshing: true,
+        ...sliceTopN(published, topN), refreshing: true,
         elapsedMs: Date.now() - start,
         topN, filters: { rsiMin, mcapMin, volMin },
         warning: "Refreshing in background — fresh data appears shortly.",
@@ -123,18 +138,18 @@ export async function GET(req: Request) {
     // LIVE sources first; the stale published snapshot is the LAST resort so a
     // refresh actually produces fresh data instead of silently serving an old one.
     let result: any = null;
-    if (IS_SANDBOX) result = await tryLocalPython(topN, rsiMin, mcapMin, volMin, start);
-    if (!result && RENDER_URL) result = await tryRenderBackend(topN, rsiMin, mcapMin, volMin, start);
-    if (!result) result = await tryCsvScreen(topN, rsiMin, mcapMin, volMin, start);
-    if (!result) result = await tryTypeScript(topN, rsiMin, mcapMin, volMin, start);
-    if (!result) result = await tryPublishedScreen(topN, start);
+    if (IS_SANDBOX) result = await tryLocalPython(SCAN_TOP_N,rsiMin, mcapMin, volMin, start);
+    if (!result && RENDER_URL) result = await tryRenderBackend(SCAN_TOP_N,rsiMin, mcapMin, volMin, start);
+    if (!result) result = await tryCsvScreen(SCAN_TOP_N,rsiMin, mcapMin, volMin, start);
+    if (!result) result = await tryTypeScript(SCAN_TOP_N,rsiMin, mcapMin, volMin, start);
+    if (!result) result = await tryPublishedScreen(SCAN_TOP_N,start);
     if (result) {
       cache.set(cacheKey, { data: result, ts: Date.now() });
       lastSuccessful = { data: result, ts: Date.now() };
       if (result.backend !== "published") await persistScreenToDisk(result);
       console.log(`[screen] sync (first-load) scan done in ${Date.now() - start}ms via ${result.backend || "?"}`);
       return NextResponse.json({
-        ...result, sync: true,
+        ...sliceTopN(result, topN), sync: true,
         elapsedMs: Date.now() - start,
         topN, filters: { rsiMin, mcapMin, volMin },
       });
@@ -162,23 +177,23 @@ export async function GET(req: Request) {
         // published snapshot is the LAST resort (it was previously 2nd, which
         // short-circuited the chain and served 4-day-old data as "refreshed").
         if (IS_SANDBOX) {
-          result = await tryLocalPython(topN, rsiMin, mcapMin, volMin, rStart);
+          result = await tryLocalPython(SCAN_TOP_N,rsiMin, mcapMin, volMin, rStart);
           tried.push(`local-python:${result ? "ok" : "fail"}`);
         }
         if (!result && RENDER_URL) {
-          result = await tryRenderBackend(topN, rsiMin, mcapMin, volMin, rStart);
+          result = await tryRenderBackend(SCAN_TOP_N,rsiMin, mcapMin, volMin, rStart);
           tried.push(`render:${result ? "ok" : "fail"}`);
         }
         if (!result) {
-          result = await tryCsvScreen(topN, rsiMin, mcapMin, volMin, rStart);
+          result = await tryCsvScreen(SCAN_TOP_N,rsiMin, mcapMin, volMin, rStart);
           tried.push(`csv-typescript:${result ? "ok" : "fail"}`);
         }
         if (!result) {
-          result = await tryTypeScript(topN, rsiMin, mcapMin, volMin, rStart);
+          result = await tryTypeScript(SCAN_TOP_N,rsiMin, mcapMin, volMin, rStart);
           tried.push(`typescript:${result ? "ok" : "fail"}`);
         }
         if (!result) {
-          result = await tryPublishedScreen(topN, rStart);
+          result = await tryPublishedScreen(SCAN_TOP_N,rStart);
           tried.push(`published:${result ? "ok(stale)" : "fail"}`);
         }
         if (result) {
@@ -203,7 +218,7 @@ export async function GET(req: Request) {
     // If approaching staleness, proactively refresh in the background
     if (cacheAge > STALE_REFRESH_MS) triggerBackgroundRefresh();
     return NextResponse.json({
-      ...(cached.data as object),
+      ...sliceTopN(cached.data, topN),
       cached: true, cacheAge,
       refreshing: refreshingKey === cacheKey,
       elapsedMs: Date.now() - start,
@@ -215,7 +230,7 @@ export async function GET(req: Request) {
   if (cached) {
     triggerBackgroundRefresh();
     return NextResponse.json({
-      ...(cached.data as object),
+      ...sliceTopN(cached.data, topN),
       cached: true, stale: true, cacheAge,
       refreshing: true,
       elapsedMs: Date.now() - start,
@@ -226,13 +241,13 @@ export async function GET(req: Request) {
 
   // 3. No cache at all — try the FAST published fallback first (local file),
   //    return it instantly + background-refresh with live data.
-  const published = await tryPublishedScreen(topN, start);
+  const published = await tryPublishedScreen(SCAN_TOP_N,start);
   if (published) {
     cache.set(cacheKey, { data: published, ts: Date.now() });
     lastSuccessful = { data: published, ts: Date.now() };
     triggerBackgroundRefresh();
     return NextResponse.json({
-      ...published, refreshing: true,
+      ...sliceTopN(published, topN), refreshing: true,
       elapsedMs: Date.now() - start,
       topN, filters: { rsiMin, mcapMin, volMin },
       warning: published.stale ? published.warning : "Refreshing in background — latest data will appear shortly.",
@@ -247,10 +262,9 @@ export async function GET(req: Request) {
   triggerBackgroundRefresh();
 
   if (lastSuccessful) {
-    const lsData = lastSuccessful.data as Record<string, unknown>;
-    const sliced = (lsData.top10 as unknown[]).slice(0, topN);
+    const lsData = lastSuccessful.data;
     return NextResponse.json({
-      ...lsData, top10: sliced, topN,
+      ...sliceTopN(lsData, topN),
       cached: true, stale: true, fallback: true, refreshing: true,
       cacheAge: Date.now() - lastSuccessful.ts,
       elapsedMs: Date.now() - start,
