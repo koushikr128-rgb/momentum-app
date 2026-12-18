@@ -5,15 +5,20 @@
 
 import { NextResponse } from "next/server";
 import { spawn } from "child_process";
+import fs from "fs";
 import { AllocationStock } from "@/lib/indicators";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
-const PYTHON = "/usr/bin/python3";
+// Prefer the venv python (3.12, full stack). No PYTHONPATH=pylibs: pylibs'
+// numpy is a 3.13 wheel that shadows the venv numpy under 3.12 and breaks
+// the import ("numpy._core._multiarray_umath").
+const PYTHON = process.env.PYTHON
+  || (fs.existsSync("/home/z/.venv/bin/python3") ? "/home/z/.venv/bin/python3" : "/usr/bin/python3");
 const SCRIPT = "/home/z/my-project/scripts/correlation_backend.py";
-const PY_ENV = { ...process.env, PYTHONPATH: "/home/z/my-project/pylibs" };
+const PY_ENV = { ...process.env, PYTHONPATH: "" };
 
 export async function POST(req: Request) {
   try {

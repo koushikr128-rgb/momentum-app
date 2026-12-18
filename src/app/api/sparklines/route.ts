@@ -45,7 +45,7 @@ for sym in symbols:
         pass
 print(json.dumps(result))
 `;
-      const { stdout } = await execAsync(`/usr/bin/python3 -c '${pythonCode.replace(/'/g, "'\\''")}'`, { timeout: 25000, env: { ...process.env, PYTHONPATH: "/home/z/my-project/pylibs" } });
+      const { stdout } = await execAsync(`${process.env.PYTHON || "/home/z/.venv/bin/python3"} -c '${pythonCode.replace(/'/g, "'\\''")}'`, { timeout: 25000, env: { ...process.env, PYTHONPATH: "" } });
       const sparklines = JSON.parse(stdout.trim());
       if (Object.keys(sparklines).length > 0) {
         return NextResponse.json({ sparklines, source: "python" });

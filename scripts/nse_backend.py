@@ -1,0 +1,496 @@
+#!/usr/bin/env python3
+"""
+NSE backend — PRIMARY data source for the momentum screen (replaces Yahoo
+Finance, which stays only as an emergency fallback in route.ts).
+
+Why this design:
+  - NSE's own servers (archives/www/charting.nseindia.com) hard-block this
+    sandbox's IP at Akamai (403 even with Chrome TLS impersonation).
+  - The public GitHub repo `Chaudharyrohit2506/Bhavcopy` mirrors NSE's OFFICIAL
+    full-market bhavcopy CSVs (one file per trading day, EQ series) via a
+    00:30 IST cron on a GitHub Actions runner (different IP — not blocked).
+  - raw.githubusercontent.com is fast + reachable from the sandbox, so we get
+    official NSE EOD data with ZERO Yahoo scan traffic.
+
+Data flow:
+  1. data/nse_history.csv.gz — local history store (symbol,date,open,high,low,
+     close,volume). Synced incrementally from the mirror (missing days only).
+  2. `screen` — TWO passes:
+       Pass 1: compute_metrics() (imported from yfinance_backend — single
+               source of mathematical truth) on EOD data for the whole
+               universe. Rank by signalScore, take the top slice.
+       Pass 2: IF the store's last EOD day is older than today, fetch LIVE
+               prices for just that top slice (raw Yahoo chart API, ≤25s
+               wall-clock, best-effort), append a synthetic today-candle and
+               recompute + re-rank the slice. Live data where it's visible,
+               without ever making 750 Yahoo requests.
+     If the live fetch fails entirely, the Pass-1 EOD result is returned —
+     the screen can never hang or fail because of Yahoo.
+  3. `stops` — same stop math as yfinance_backend cmd_stops, from the local
+     store + live overlay for the held symbols (tiny set).
+  4. `sync` [max_days] — (re)build history; safe to run any time.
+  5. `status` — store freshness (for route logging).
+
+Usage:
+  python3 scripts/nse_backend.py screen 50 '{"rsi_min":50,"mcap_min_cr":200,"vol_min":20000}'
+  python3 scripts/nse_backend.py stops '[{"symbol":"HONASA","entryPrice":500,"shares":10,"rupees":5000,"sector":"FMCG"}]'
+  python3 scripts/nse_backend.py sync
+"""
+import sys, json, os, gzip, io, csv, re
+import pandas as pd
+import numpy as np
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from yfinance_backend import compute_metrics  # identical math as the Yahoo backend
+
+BASE = "/home/z/my-project"
+HISTORY_PATH = os.path.join(BASE, "data", "nse_history.csv.gz")
+MIRROR_RAW = "https://raw.githubusercontent.com/Chaudharyrohit2506/Bhavcopy/main/data/raw"
+MIRROR_DIR_API = "https://api.github.com/repos/Chaudharyrohit2506/Bhavcopy/contents/data/raw"
+HIST_COLS = ["symbol", "date", "open", "high", "low", "close", "volume"]
+
+
+# ----------------------------------------------------------------------------
+# History store
+# ----------------------------------------------------------------------------
+def _http_get(url, timeout=30):
+    import urllib.request
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def _fetch_day(day: str):
+    """Fetch one bhavcopy day-CSV from the mirror → DataFrame[hist cols] or None."""
+    try:
+        raw = _http_get(f"{MIRROR_RAW}/{day}.csv", timeout=30)
+    except Exception:
+        return None
+    df = pd.read_csv(io.BytesIO(raw))
+    df.columns = [c.strip() for c in df.columns]
+    if "SYMBOL" not in df.columns:
+        return None
+    if "SERIES" in df.columns:
+        df = df[df["SERIES"].astype(str).str.strip() == "EQ"]
+    out = pd.DataFrame({
+        "symbol": df["SYMBOL"].astype(str).str.strip(),
+        "date": pd.to_datetime(df["DATE1"].astype(str).str.strip(), format="%d-%b-%Y", errors="coerce"),
+        "open": pd.to_numeric(df["OPEN_PRICE"], errors="coerce"),
+        "high": pd.to_numeric(df["HIGH_PRICE"], errors="coerce"),
+        "low": pd.to_numeric(df["LOW_PRICE"], errors="coerce"),
+        "close": pd.to_numeric(df["CLOSE_PRICE"], errors="coerce"),
+        "volume": pd.to_numeric(df["TTL_TRD_QNTY"], errors="coerce"),
+    })
+    out = out.dropna(subset=["date", "close"])
+    out["date"] = out["date"].dt.strftime("%Y-%m-%d")
+    return out if len(out) else None
+
+
+_MIRROR_LISTING_CACHE = {"days": None, "ts": 0.0}
+
+def _mirror_days() -> set:
+    """{'YYYY-MM-DD', ...} for all bhavcopy day-CSVs in the mirror (1 API call).
+
+    Cached for 30 min: the GitHub contents API is rate-limited (403) and a
+    failed listing falls back to weekday-probing raw URLs, which is fine —
+    but don't burn quota on every screen call."""
+    import time as _t
+    if _MIRROR_LISTING_CACHE["days"] is not None and _t.time() - _MIRROR_LISTING_CACHE["ts"] < 1800:
+        return _MIRROR_LISTING_CACHE["days"]
+    import urllib.request, json as _json
+    req = urllib.request.Request(MIRROR_DIR_API, headers={
+        "User-Agent": "Mozilla/5.0",
+        "Accept": "application/vnd.github+json",
+        **({"Authorization": f"token {os.environ['GH_TOKEN']}"} if os.environ.get("GH_TOKEN") else {}),
+    })
+    with urllib.request.urlopen(req, timeout=40) as r:
+        entries = _json.loads(r.read().decode())
+    days = {e["name"][:-4] for e in entries
+            if e.get("type") == "file" and re.fullmatch(r"\d{4}-\d{2}-\d{2}\.csv", e["name"])}
+    _MIRROR_LISTING_CACHE.update(days=days, ts=_t.time())
+    return days
+
+
+def _weekdays_since(start: str, today) -> list:
+    """Weekdays since `start` — superset of NSE trading days (missing mirror
+    file = holiday/weekend, simply skipped)."""
+    d = pd.Timestamp(start)
+    days = []
+    while d <= today:
+        if d.weekday() < 5:
+            days.append(d.strftime("%Y-%m-%d"))
+        d += pd.Timedelta(days=1)
+    return days
+
+
+def sync_history(max_days: int = 500, verbose: bool = True):
+    """Incrementally append missing bhavcopy days to the history store.
+
+    Refetches the last 3 local days too so revised bhavcopies overwrite bad
+    rows (keep='last' on (symbol,date))."""
+    today = pd.Timestamp.now(tz="Asia/Kolkata").normalize().tz_localize(None)
+    if os.path.exists(HISTORY_PATH):
+        hist = pd.read_csv(HISTORY_PATH, dtype={"symbol": str})
+        have = set(hist["date"].unique())
+        start = min(have) if have else "2025-06-04"
+    else:
+        hist = pd.DataFrame(columns=HIST_COLS)
+        have = set()
+        start = "2025-06-04"
+
+    # Trading days = weekdays since start (superset; missing mirror file =
+    # holiday → _fetch_day returns None → skipped). Only consult the API
+    # listing when we already have local history (cheap freshness check); the
+    # initial bootstrap probes raw URLs directly instead (no API rate limit).
+    if have:
+        try:
+            mirror = _mirror_days()
+        except Exception as e:
+            print(f"[nse] mirror listing failed (continuing with weekday probe): {e}", file=sys.stderr)
+            mirror = set()
+        target = [d for d in _weekdays_since(start, today) if (d in mirror if mirror else True)]
+    else:
+        mirror = set()
+        target = _weekdays_since(start, today)
+
+    refresh = sorted(set(target) & have)[-3:] if have else []
+    todo = [d for d in sorted(target) if d not in have] + [d for d in refresh]
+    todo = todo[-max_days:]
+    if verbose:
+        print(f"[nse] history: {len(have)} days local, {len(target)} on mirror, fetching {len(todo)}", file=sys.stderr)
+
+    frames = [hist] if not hist.empty else []
+    fetched = 0
+    import time as _t
+    for d in todo:
+        day_df = _fetch_day(d)
+        if day_df is None:
+            continue
+        frames.append(day_df)
+        fetched += 1
+        _t.sleep(0.15)  # gentle on raw.githubusercontent
+
+    if fetched == 0:
+        if verbose:
+            print("[nse] store already current", file=sys.stderr)
+        return HISTORY_PATH if not hist.empty else None
+
+    new = pd.concat(frames, ignore_index=True)
+    new = new.drop_duplicates(subset=["symbol", "date"], keep="last")
+    new = new.sort_values(["symbol", "date"]).reset_index(drop=True)
+    tmp = HISTORY_PATH + ".tmp"
+    with gzip.open(tmp, "wt", newline="") as f:
+        new.to_csv(f, index=False)
+    os.replace(tmp, HISTORY_PATH)
+    if verbose:
+        print(f"[nse] store updated: {len(new)} rows, {new['date'].nunique()} days "
+              f"({new['date'].min()} → {new['date'].max()})", file=sys.stderr)
+    return HISTORY_PATH
+
+
+def _load_history() -> pd.DataFrame:
+    if not os.path.exists(HISTORY_PATH):
+        return pd.DataFrame(columns=HIST_COLS)
+    df = pd.read_csv(HISTORY_PATH, dtype={"symbol": str})
+    df["date"] = pd.to_datetime(df["date"])
+    return df
+
+
+# ----------------------------------------------------------------------------
+# Live overlay (bounded + best-effort; NEVER fails the screen)
+# ----------------------------------------------------------------------------
+def _live_prices(symbols: list, budget_s: int = 25) -> dict:
+    """Live LTP via raw Yahoo chart API. Hard wall-clock budget: on timeout we
+    cancel pending futures and return what we have. Any error → partial/empty."""
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    import urllib.request, urllib.parse, time as _t
+
+    def one(sym):
+        u = ("https://query1.finance.yahoo.com/v8/finance/chart/"
+             f"{urllib.parse.quote(sym)}.NS?range=1d&interval=1d")
+        req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=4) as r:
+                d = json.loads(r.read().decode())
+            m = d["chart"]["result"][0]
+            p = m.get("meta", {}).get("regularMarketPrice")
+            return sym, (float(p) if p and p > 0 else None)
+        except Exception:
+            return sym, None
+
+    got, t0 = {}, _t.time()
+    ex = ThreadPoolExecutor(max_workers=10)
+    futs = {ex.submit(one, s): s for s in symbols[:60]}
+    try:
+        for f in as_completed(futs):
+            if _t.time() - t0 > budget_s:
+                break
+            s, p = f.result()
+            if p is not None:
+                got[s] = p
+    except Exception:
+        pass
+    finally:
+        ex.shutdown(wait=False, cancel_futures=True)
+    return got
+
+
+def _with_synthetic_today(df: pd.DataFrame, price: float, today_ts) -> pd.DataFrame:
+    """Append a synthetic today-candle at `price` (Volume NaN → excluded from
+    volume stats by compute_metrics' dropna, so avgVolume30d/VSA stay honest)."""
+    row = pd.DataFrame(
+        {"Open": [price], "High": [price], "Low": [price],
+         "Close": [price], "Volume": [np.nan]},
+        index=[today_ts])
+    return pd.concat([df, row])
+
+
+# ----------------------------------------------------------------------------
+# universe / mcap lookup (same CSV the Yahoo backend uses)
+# ----------------------------------------------------------------------------
+def _mcap_lookup() -> dict:
+    p = os.path.join(BASE, "data", "nifty750.csv")
+    lookup = {}
+    if os.path.exists(p):
+        with open(p, "r", encoding="utf-8-sig") as f:
+            for row in csv.DictReader(f):
+                sym = (row.get("Symbol") or "").strip()
+                if not sym:
+                    continue
+                mc_raw = (row.get("Market Capital (? Cr)") or "").replace("?", "").replace(",", "").replace("₹", "").strip()
+                try:
+                    mc = float(mc_raw)
+                except (TypeError, ValueError):
+                    mc = 0
+                sector = (row.get("Industry") or "—").strip()
+                lookup[sym] = {
+                    "marketCapCr": mc,
+                    "sector": sector,
+                    "longName": (row.get("Company Name") or sym).strip(),
+                    "industry": sector,
+                }
+    return lookup
+
+
+def _pass_tech(metrics, rsi_min, vol_min):
+    return [m for m in metrics
+            if m["currentPrice"] > m["dma200"]
+            and m["currentPrice"] > m["dma50"]
+            and m["dma50"] > m["dma200"]
+            and m["rsi14"] > rsi_min
+            and m["avgVolume30d"] > vol_min
+            and m["ret6mPct"] is not None]
+
+
+# ----------------------------------------------------------------------------
+# screen (two-pass: EOD rank → live overlay on the top slice)
+# ----------------------------------------------------------------------------
+def cmd_screen(top_n: int = 10, filters: dict | None = None):
+    f = filters or {}
+    rsi_min = float(f.get("rsi_min", 50))
+    mcap_min_cr = float(f.get("mcap_min_cr", 200))
+    vol_min = float(f.get("vol_min", 20000))
+
+    hist = _load_history()
+    if hist.empty:
+        print(json.dumps({"error": "no NSE history — run: python3 scripts/nse_backend.py sync"}))
+        return
+
+    today_ts = pd.Timestamp.now(tz="Asia/Kolkata").normalize().tz_localize(None)
+    last_day = hist["date"].max()
+    need_live = last_day < today_ts
+
+    candles = {}
+    for sym, g in hist.groupby("symbol"):
+        g = g.sort_values("date")
+        candles[sym] = pd.DataFrame({
+            "Open": g["open"].to_numpy(),
+            "High": g["high"].to_numpy(),
+            "Low": g["low"].to_numpy(),
+            "Close": g["close"].to_numpy(),
+            "Volume": g["volume"].to_numpy(),
+        }, index=pd.DatetimeIndex(g["date"].to_numpy()))
+
+    lookup = _mcap_lookup()
+    universe = [s for s in lookup if s in candles]
+
+    # ---- Pass 1: EOD metrics for the whole universe, rank, keep top slice ----
+    metrics = []
+    for sym in universe:
+        m = compute_metrics(sym, candles[sym])
+        if m:
+            metrics.append(m)
+    passed_tech = _pass_tech(metrics, rsi_min, vol_min)
+    ranked = []
+    for m in passed_tech:
+        c = lookup.get(m["symbol"])
+        if not c or c["marketCapCr"] <= mcap_min_cr:
+            continue
+        ranked.append({**m, "longName": c["longName"], "sector": c["sector"],
+                       "industry": c["industry"], "marketCapCr": c["marketCapCr"]})
+    ranked.sort(key=lambda x: x.get("signalScore", 0), reverse=True)
+    out = ranked[:top_n]
+
+    # ---- Pass 2: live overlay on the top slice only ----
+    overlay_used, live_count = False, 0
+    if need_live and out:
+        live = _live_prices([s["symbol"] for s in out], budget_s=25)
+        if live:
+            overlay_used, live_count = True, len(live)
+            recompute = []
+            for s in out:
+                sym = s["symbol"]
+                if sym not in live:
+                    recompute.append(s)  # keep EOD row as-is
+                    continue
+                m2 = compute_metrics(sym, _with_synthetic_today(candles[sym], live[sym], today_ts))
+                if m2:
+                    recompute.append({**s, **m2})
+                else:
+                    recompute.append(s)
+            recompute.sort(key=lambda x: x.get("signalScore", 0), reverse=True)
+            for i, s in enumerate(recompute):
+                s["rank"] = i + 1
+            out = recompute
+            print(f"[nse] live overlay: {live_count}/{len(out)} top-slice symbols", file=sys.stderr)
+
+    # persistence contract shared with the Yahoo backend (refresh-prices reads this)
+    try:
+        _prices = {m["symbol"]: {"price": float(m["currentPrice"]), "date": str(m.get("lastDate", ""))}
+                   for m in out if m.get("currentPrice")}
+        if _prices:
+            with open(os.path.join(BASE, "data", "latest_prices.json"), "w") as pf:
+                json.dump({"prices": _prices, "updatedAt": pd.Timestamp.now(tz="UTC").isoformat(),
+                           "count": len(_prices)}, pf)
+    except Exception:
+        pass
+
+    print(json.dumps({
+        "universeSize": len(universe),
+        "passedData": len(metrics),
+        "passedTech": len(passed_tech),
+        "passedMc": len(ranked),
+        "top10": out,
+        "runAt": pd.Timestamp.now(tz="UTC").isoformat(),
+        "backend": "nse",
+        "eodDate": str(last_day)[:10],
+        "liveOverlay": overlay_used,
+        "liveCount": live_count,
+    }, default=str))
+
+
+# ----------------------------------------------------------------------------
+# stops (same math as yfinance_backend cmd_stops + live overlay)
+# ----------------------------------------------------------------------------
+def cmd_stops(payload):
+    hist = _load_history()
+    if hist.empty:
+        print(json.dumps({"error": "no NSE history — run: python3 scripts/nse_backend.py sync"}))
+        return
+    today_ts = pd.Timestamp.now(tz="Asia/Kolkata").normalize().tz_localize(None)
+    syms = [p["symbol"] for p in payload]
+    sub = hist[hist["symbol"].isin(syms)]
+
+    live = {}
+    if len(sub) and sub["date"].max() < today_ts:
+        live = _live_prices(syms, budget_s=15)
+
+    results = []
+    for p in payload:
+        sym = p["symbol"]
+        g = sub[sub["symbol"] == sym].sort_values("date")
+        if len(g) < 50:
+            continue
+        close = g["close"].reset_index(drop=True)
+        if sym in live:
+            close = pd.concat([close, pd.Series([live[sym]])], ignore_index=True)
+        current = float(close.iloc[-1])
+        dma50 = float(close.tail(50).mean())
+        peak = float(close.max())
+        hard_stop = p["entryPrice"] * 0.92
+        trailing = peak * 0.85
+        trend_stop = dma50
+        active = max(hard_stop, trailing, trend_stop)
+        status = "HOLD"
+        reasons = []
+        if current < dma50:
+            status = "EXIT"; reasons.append(f"Below 50 DMA (₹{dma50:.2f})")
+        if current <= hard_stop:
+            status = "EXIT"; reasons.append(f"Hard stop hit (₹{hard_stop:.2f})")
+        if current <= trailing:
+            status = "EXIT"; reasons.append(f"Trailing stop hit (₹{trailing:.2f})")
+        if status != "EXIT":
+            gaps = [
+                ((current - trend_stop) / current, "Near 50 DMA"),
+                ((current - hard_stop) / current, "Near hard stop"),
+                ((current - trailing) / current, "Near trailing stop"),
+            ]
+            for gg, label in gaps:
+                if gg < 0.02:
+                    status = "WATCH"; reasons.append(f"{label} ({gg*100:+.1f}%)")
+        pnl_pct = (current / p["entryPrice"] - 1) * 100
+        pnl_rupees = (current - p["entryPrice"]) * p["shares"]
+        results.append({
+            "symbol": sym,
+            "sector": p["sector"],
+            "entryPrice": p["entryPrice"],
+            "currentPrice": current,
+            "dma50": dma50,
+            "peakSinceEntry": peak,
+            "hardStop": hard_stop,
+            "trailingStop": trailing,
+            "trendStop": trend_stop,
+            "activeStop": active,
+            "pnlPct": pnl_pct,
+            "pnlRupees": pnl_rupees,
+            "shares": p["shares"],
+            "rupees": p["rupees"],
+            "status": status,
+            "reasons": "; ".join(reasons),
+            "backend": "nse",
+        })
+    print(json.dumps({
+        "stops": results,
+        "runAt": pd.Timestamp.now(tz="UTC").isoformat(),
+        "backend": "nse",
+    }, default=str))
+
+
+def cmd_status():
+    hist = _load_history()
+    if hist.empty:
+        print(json.dumps({"backend": "nse", "error": "no history"}))
+        return
+    print(json.dumps({
+        "backend": "nse",
+        "rows": int(len(hist)),
+        "days": int(hist["date"].nunique()),
+        "first": str(hist["date"].min())[:10],
+        "last": str(hist["date"].max())[:10],
+    }))
+
+
+def main():
+    cmd = sys.argv[1] if len(sys.argv) > 1 else "screen"
+    if cmd == "sync":
+        sync_history(max_days=int(sys.argv[2]) if len(sys.argv) > 2 else 500)
+    elif cmd == "status":
+        cmd_status()
+    elif cmd == "screen":
+        # incremental freshen (usually 0-1 files) before screening
+        try:
+            sync_history(max_days=10, verbose=False)
+        except Exception as e:
+            print(f"[nse] presync skipped: {e}", file=sys.stderr)
+        top_n = int(sys.argv[2]) if len(sys.argv) > 2 else 10
+        top_n = max(1, min(50, top_n))
+        filters = json.loads(sys.argv[3]) if len(sys.argv) > 3 else None
+        cmd_screen(top_n, filters)
+    elif cmd == "stops":
+        cmd_stops(json.loads(sys.argv[2]))
+    else:
+        print(json.dumps({"error": f"unknown command: {cmd}"}))
+
+
+if __name__ == "__main__":
+    main()

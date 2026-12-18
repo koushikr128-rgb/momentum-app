@@ -35,9 +35,14 @@ const PY_LIBS = path.join(process.cwd(), "pylibs");
 // certifi's cacert.pem goes missing (it did once, breaking all downloads).
 const SYSTEM_CA_SCREEN = fs.existsSync("/etc/ssl/certs/ca-certificates.crt")
   ? "/etc/ssl/certs/ca-certificates.crt" : undefined;
+// PYTHONPATH deliberately EXCLUDES pylibs for the venv python: pylibs' numpy is
+// a 3.13 wheel (installed by an auto-install route) that SHADOWS the venv's good
+// numpy 2.1.3 under python3.12 → "No module named numpy._core._multiarray_umath"
+// on every scan. The venv now carries the full stack (numpy/pandas/yfinance/
+// curl_cffi), so no PYTHONPATH is needed at all.
 const PY_ENV = {
   ...process.env,
-  PYTHONPATH: PY_LIBS,
+  PYTHONPATH: "",
   ...(SYSTEM_CA_SCREEN ? { CURL_CA_BUNDLE: SYSTEM_CA_SCREEN, SSL_CERT_FILE: SYSTEM_CA_SCREEN } : {}),
 };
 // True only when the Python backend + its vendored deps actually exist on this machine.
@@ -92,6 +97,52 @@ function sliceTopN(data: any, topN: number) {
   return { ...data, top10: rows.map((s: any, i: number) => ({ ...s, rank: i + 1 })), topN };
 }
 
+// ----- NSE backend (PRIMARY live source) -----
+// Replaces the 750-ticker Yahoo scan as the first choice. Reads NSE's official
+// bhavcopy EOD history from data/nse_history.csv.gz (synced from the public
+// Chaudharyrohit2506/Bhavcopy GitHub mirror of NSE bhavcopies) and overlays
+// live prices for the top slice during market hours. Fast (~5-30s) and immune
+// to Yahoo rate-limiting. Yahoo chain stays as fallback below.
+const NSE_SCRIPT = path.join(process.cwd(), "scripts", "nse_backend.py");
+const NSE_READY = fs.existsSync(NSE_SCRIPT) && fs.existsSync(path.join(process.cwd(), "data", "nse_history.csv.gz"));
+
+async function tryNse(topN: number, rsiMin: number, mcapMin: number, volMin: number, start: number) {
+  if (!NSE_READY) { console.log("[screen] NSE skip: store not ready"); return null; }
+  try {
+    const filtersJson = JSON.stringify({ rsi_min: rsiMin, mcap_min_cr: mcapMin, vol_min: volMin });
+    const { stdout, stderr } = await execFileAsync(
+      PYTHON,
+      [NSE_SCRIPT, "screen", String(topN), filtersJson],
+      { timeout: 110_000, maxBuffer: 50 * 1024 * 1024, env: PY_ENV }
+    );
+    const lastLine = stdout.trim().split("\n").pop();
+    if (!lastLine) {
+      console.log(`[screen] NSE empty stdout — stderr: ${(stderr || "").slice(-300)}`);
+      return null;
+    }
+    const data = JSON.parse(lastLine);
+    if (data.error && (!data.top10 || data.top10.length === 0)) {
+      console.log(`[screen] NSE error: ${String(data.error).slice(0, 160)}`);
+      return null;
+    }
+    if (!data.top10 || data.top10.length === 0) {
+      console.log("[screen] NSE returned no rows (filters too tight?)");
+      return null;
+    }
+    return {
+      ...data,
+      elapsedMs: Date.now() - start,
+      cached: false,
+      topN,
+      filters: { rsiMin, mcapMin, volMin },
+      backend: "nse",
+    };
+  } catch (e) {
+    console.log(`[screen] NSE backend failed: ${(e as Error).message?.slice(0, 120)}`);
+    return null;
+  }
+}
+
 export async function GET(req: Request) {
   const start = Date.now();
   const url = new URL(req.url);
@@ -142,7 +193,8 @@ export async function GET(req: Request) {
     // LIVE sources first; the stale published snapshot is the LAST resort so a
     // refresh actually produces fresh data instead of silently serving an old one.
     let result: any = null;
-    if (IS_SANDBOX) result = await tryLocalPython(SCAN_TOP_N,rsiMin, mcapMin, volMin, start);
+    if (IS_SANDBOX) result = await tryNse(SCAN_TOP_N,rsiMin, mcapMin, volMin, start);
+    if (!result && IS_SANDBOX) result = await tryLocalPython(SCAN_TOP_N,rsiMin, mcapMin, volMin, start);
     if (!result && RENDER_URL) result = await tryRenderBackend(SCAN_TOP_N,rsiMin, mcapMin, volMin, start);
     if (!result) result = await tryCsvScreen(SCAN_TOP_N,rsiMin, mcapMin, volMin, start);
     if (!result) result = await tryTypeScript(SCAN_TOP_N,rsiMin, mcapMin, volMin, start);
@@ -183,10 +235,13 @@ export async function GET(req: Request) {
       const tried: string[] = [];
       try {
         let result: any = null;
-        // LIVE sources first — a refresh's job is fresh data. The stale
-        // published snapshot is the LAST resort (it was previously 2nd, which
-        // short-circuited the chain and served 4-day-old data as "refreshed").
+        // NSE backend FIRST — official bhavcopy EOD via the GitHub mirror,
+        // fast and immune to Yahoo rate-limiting. Yahoo chain only if NSE fails.
         if (IS_SANDBOX) {
+          result = await tryNse(SCAN_TOP_N,rsiMin, mcapMin, volMin, rStart);
+          tried.push(`nse:${result ? "ok" : "fail"}`);
+        }
+        if (!result && IS_SANDBOX) {
           result = await tryLocalPython(SCAN_TOP_N,rsiMin, mcapMin, volMin, rStart);
           tried.push(`local-python:${result ? "ok" : "fail"}`);
         }

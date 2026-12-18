@@ -50,8 +50,8 @@ async function runBridgeScan(topN: number, rsiMin: number, mcapMin: number, volM
     try {
       const scriptPath = path.join(process.cwd(), "scripts", "yfinance_backend.py");
       const { stdout } = await execAsync(
-        `/usr/bin/python3 ${scriptPath} bridge_screen ${topN} '${JSON.stringify(filters)}'`,
-        { timeout: 180000, maxBuffer: 20 * 1024 * 1024, env: { ...process.env, PYTHONPATH: "/home/z/my-project/pylibs" } }
+        `${process.env.PYTHON || "/home/z/.venv/bin/python3"} ${scriptPath} bridge_screen ${topN} '${JSON.stringify(filters)}'`,
+        { timeout: 180000, maxBuffer: 20 * 1024 * 1024, env: { ...process.env, PYTHONPATH: "" } }
       );
       const data = JSON.parse(stdout);
       if (data && (!data.error || (data.top10 && data.top10.length > 0))) return data;

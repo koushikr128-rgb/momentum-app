@@ -113,7 +113,10 @@ async function fetchNiftyViaPython(): Promise<{
       maxBuffer: 10 * 1024 * 1024,
       env: {
         ...process.env,
-        PYTHONPATH: pyLibs,
+        // No PYTHONPATH=pylibs: pylibs' numpy is a 3.13 wheel that shadows
+        // the venv numpy under python3.12 and breaks the import. The venv
+        // carries the full stack now.
+        PYTHONPATH: "",
         ...(SYSTEM_CA ? { CURL_CA_BUNDLE: SYSTEM_CA, SSL_CERT_FILE: SYSTEM_CA } : {}),
       },
     });

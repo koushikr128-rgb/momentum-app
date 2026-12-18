@@ -8,9 +8,16 @@ Usage:
 """
 import sys, json, time, os
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import yfinance as yf
 import pandas as pd
 import numpy as np
+# Lazy/optional: the NSE backend (nse_backend.py) imports this module for
+# compute_metrics() only and never touches yfinance. If the import fails, the
+# Yahoo commands degrade gracefully — route.ts checks `import yfinance` before
+# invoking this script for Yahoo commands anyway.
+try:
+    import yfinance as yf
+except Exception:  # pragma: no cover — only hit when yfinance isn't installed
+    yf = None
 
 UNIVERSE = [
     "ABFRL", "ADANIENT", "ADANIPORTS", "ATGL", "AWL",

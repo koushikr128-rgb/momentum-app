@@ -59,8 +59,8 @@ export async function GET(req: Request) {
     try {
       const scriptPath = path.join(process.cwd(), "scripts", "yfinance_backend.py");
       const { stdout } = await execAsync(
-        `/usr/bin/python3 ${scriptPath} analyze ${clean}`,
-        { timeout: 25000, maxBuffer: 5 * 1024 * 1024, env: { ...process.env, PYTHONPATH: "/home/z/my-project/pylibs" } }
+        `${process.env.PYTHON || "/home/z/.venv/bin/python3"} ${scriptPath} analyze ${clean}`,
+        { timeout: 25000, maxBuffer: 5 * 1024 * 1024, env: { ...process.env, PYTHONPATH: "" } }
       );
       const data = JSON.parse(stdout);
       if (data.error) {

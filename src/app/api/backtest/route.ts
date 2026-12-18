@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import { execFile } from "child_process";
 import { promisify } from "util";
+import { existsSync } from "fs";
 import { promises as fs } from "fs";
 
 const execFileAsync = promisify(execFile);
@@ -10,9 +11,13 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 300;
 
-const PYTHON = "/usr/bin/python3";
+// Prefer the venv python (3.12, full stack: numpy/pandas/yfinance installed in
+// the venv). No PYTHONPATH=pylibs: pylibs holds 3.13 wheels that shadow the
+// venv's numpy under 3.12 and crash the import ("numpy._core._multiarray_umath").
+const PYTHON = process.env.PYTHON
+  || (existsSync("/home/z/.venv/bin/python3") ? "/home/z/.venv/bin/python3" : "/usr/bin/python3");
 const SCRIPT = "/home/z/my-project/scripts/backtest_backend.py";
-const PY_ENV = { ...process.env, PYTHONPATH: "/home/z/my-project/pylibs" };
+const PY_ENV = { ...process.env, PYTHONPATH: "" };
 
 // 1-hour cache — backtest takes ~30-60s and rarely changes intra-day
 let cache: { data: unknown; ts: number } | null = null;
