@@ -118,6 +118,9 @@ async function tryNse(topN: number, rsiMin: number, mcapMin: number, volMin: num
     const lastLine = stdout.trim().split("\n").pop();
     if (!lastLine) {
       console.log(`[screen] NSE empty stdout — stderr: ${(stderr || "").slice(-300)}`);
+      // Self-heal: after a sandbox recycle the venv can lose pandas/numpy.
+      // Kick off a background reinstall so the NEXT attempt works.
+      healVenv(stderr || "");
       return null;
     }
     const data = JSON.parse(lastLine);
@@ -138,9 +141,33 @@ async function tryNse(topN: number, rsiMin: number, mcapMin: number, volMin: num
       backend: "nse",
     };
   } catch (e) {
-    console.log(`[screen] NSE backend failed: ${(e as Error).message?.slice(0, 120)}`);
+    const msg = (e as Error).message || "";
+    console.log(`[screen] NSE backend failed: ${msg.slice(0, 120)}`);
+    healVenv(msg);
     return null;
   }
+}
+
+// Sandbox recycles can wipe the venv's site-packages (pandas/numpy/yfinance).
+// Detect the import-crash signature and reinstall in the background so the
+// next screen attempt succeeds. Never blocks the current request.
+const VENV = "/home/z/.venv/bin/python3";
+let venvHealing = false;
+function healVenv(errText: string) {
+  if (venvHealing || !fs.existsSync(VENV)) return;
+  if (!/No module named|ModuleNotFoundError|ImportError/i.test(errText)) return;
+  venvHealing = true;
+  console.log("[screen] venv broken (recycle wiped site-packages) — reinstalling in background...");
+  execFileAsync(
+    VENV, ["-m", "pip", "install", "--quiet", "pandas", "numpy", "yfinance", "curl_cffi", "multitasking", "peewee", "protobuf"],
+    { timeout: 240_000, env: PY_ENV }
+  ).then(() => {
+    venvHealing = false;
+    console.log("[screen] venv reinstalled — NSE/Yahoo backends ready again");
+  }).catch((e) => {
+    venvHealing = false;
+    console.log(`[screen] venv reinstall failed: ${(e as Error).message?.slice(0, 120)}`);
+  });
 }
 
 export async function GET(req: Request) {
@@ -273,7 +300,7 @@ export async function GET(req: Request) {
             const dt = ts ? new Date(ts).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "the last successful scan";
             result = {
               ...result, stale: true, liveBlocked: true,
-              warning: `Live scan failed (Yahoo Finance is rate-limiting this server) — still showing the snapshot from ${dt}. The next load retries automatically; click Run Screen to retry now.`,
+              warning: `Live scan failed (NSE mirror and fallback sources are unreachable from this server right now) — still showing the snapshot from ${dt}. The next load retries automatically; click Run Screen to retry now.`,
             };
           }
           cache.set(cacheKey, { data: result, ts: Date.now() });
@@ -384,7 +411,7 @@ async function tryPublishedScreen(topN: number, start: number) {
           const dt = new Date(ts).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
           staleWarning =
             `Published snapshot is ${staleAgeDays} days old (last refreshed ${dt}). ` +
-            `Live refresh is currently blocked — Yahoo Finance is rate-limiting this server's IP, so the background retry cannot fetch fresh data. ` +
+            `Live refresh is currently blocked (NSE mirror and fallback sources unreachable), so the background retry cannot fetch fresh data. ` +
             `Connect Zerodha (Broker tab) for live data, or click "Run Screen" to retry.`;
         }
       }
@@ -657,3 +684,4 @@ async function tryTypeScript(topN: number, rsiMin: number, mcapMin: number, volM
     return null;
   }
 }
+

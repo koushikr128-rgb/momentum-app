@@ -1,18 +1,32 @@
 // POST /api/refresh-prices
 // Fetches live LTP for a list of symbols.
-// Tries: 1. Zerodha Kite LTP, 2. Python yfinance, 3. Yahoo TS
+// Tries: 1. Zerodha Kite LTP, 2. NSE backend (bhavcopy store + live overlay),
+//        3. Yahoo TS. The old yfinance per-symbol path is gone (it used the
+//        broken /usr/bin/python3 + pylibs env and tick-by-tick Yahoo hits).
 
 import { NextResponse } from "next/server";
 import { fetchLTP } from "@/lib/kite";
 import { batchFetchDailyCandles } from "@/lib/yahoo";
-import { exec } from "child_process";
+import { execFile } from "child_process";
 import { promisify } from "util";
+import fs from "fs";
 import path from "path";
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 30;
+
+// venv python (3.12, full stack). No PYTHONPATH=pylibs: pylibs' numpy is a
+// 3.13 wheel that shadows the venv numpy under 3.12 and crashes the import.
+const PYTHON = process.env.PYTHON
+  || (fs.existsSync("/home/z/.venv/bin/python3") ? "/home/z/.venv/bin/python3" : "/usr/bin/python3");
+const NSE_SCRIPT = path.join(process.cwd(), "scripts", "nse_backend.py");
+const NSE_READY = fs.existsSync(NSE_SCRIPT) && fs.existsSync(path.join(process.cwd(), "data", "nse_history.csv.gz"));
+const SYSTEM_CA = fs.existsSync("/etc/ssl/certs/ca-certificates.crt")
+  ? "/etc/ssl/certs/ca-certificates.crt" : undefined;
+const PY_ENV = { ...process.env, PYTHONPATH: "",
+  ...(SYSTEM_CA ? { CURL_CA_BUNDLE: SYSTEM_CA, SSL_CERT_FILE: SYSTEM_CA } : {}) };
 
 const IS_SANDBOX = !process.env.RENDER_URL && process.env.VERCEL !== "1";
 
@@ -44,7 +58,31 @@ export async function POST(req: Request) {
       }
     }
 
-    // 1b. Try cached prices from the last screen scan (instant, immune to Yahoo rate-limiting)
+    // 2. NSE backend prices (sandbox) — live overlay, official EOD base (sandbox) — bhavcopy EOD close + bounded live
+    // overlay. One process call for ALL symbols; immune to Yahoo rate-limiting.
+    if (IS_SANDBOX && NSE_READY) {
+      try {
+        const { stdout } = await execFileAsync(
+          PYTHON, [NSE_SCRIPT, "prices", symbols.join(",")],
+          { timeout: 25_000, maxBuffer: 5 * 1024 * 1024, env: PY_ENV }
+        );
+        const lastLine = stdout.trim().split("\n").pop();
+        const data = lastLine ? JSON.parse(lastLine) : {};
+        for (const [sym, price] of Object.entries(data.prices || {})) {
+          const stock = stocks.find((s: any) => s.symbol === sym);
+          const oldPrice = stock?.currentPrice || 0;
+          const changePct = oldPrice > 0 ? ((price as number - oldPrice) / oldPrice) * 100 : 0;
+          updatedPrices[sym] = { price: price as number, changePct, source: "nse" };
+        }
+        if (Object.keys(updatedPrices).length > 0) {
+          return NextResponse.json({ prices: updatedPrices, source: "nse", refreshedAt: data.refreshedAt || new Date().toISOString() });
+        }
+      } catch (e: any) {
+        console.error("[refresh-prices] NSE backend failed:", e.message);
+      }
+    }
+
+    // 2b. Cache fallback (last scan's prices — same-day, instant) from the last screen scan (instant, immune to Yahoo rate-limiting)
     if (Object.keys(updatedPrices).length === 0) {
       try {
         const fs = await import("fs/promises");
@@ -66,43 +104,6 @@ export async function POST(req: Request) {
         }
       } catch (e: any) {
         console.error("[refresh-prices] cache read failed:", e.message);
-      }
-    }
-
-    // 2. Try Python yfinance (sandbox only — bypasses Yahoo rate-limiting)
-    if (IS_SANDBOX) {
-      try {
-        const scriptPath = path.join(process.cwd(), "scripts", "yfinance_backend.py");
-        // Use a simple Python one-liner to fetch LTP for all symbols
-        const symbolsStr = symbols.join(",");
-        const pythonCode = `
-import yfinance as yf
-import json
-symbols = "${symbolsStr}".split(",")
-result = {}
-for sym in symbols:
-    try:
-        t = yf.Ticker(f"{sym}.NS")
-        h = t.history(period="5d")
-        if len(h) > 0:
-            result[sym] = float(h['Close'].iloc[-1])
-    except:
-        pass
-print(json.dumps(result))
-`;
-        const { stdout } = await execAsync(`/usr/bin/python3 -c '${pythonCode.replace(/'/g, "'\\''")}'`, { timeout: 20000, env: { ...process.env, PYTHONPATH: "/home/z/my-project/pylibs" } });
-        const prices = JSON.parse(stdout.trim());
-        for (const [sym, price] of Object.entries(prices)) {
-          const stock = stocks.find((s: any) => s.symbol === sym);
-          const oldPrice = stock?.currentPrice || 0;
-          const changePct = oldPrice > 0 ? ((price as number - oldPrice) / oldPrice) * 100 : 0;
-          updatedPrices[sym] = { price: price as number, changePct, source: "python" };
-        }
-        if (Object.keys(updatedPrices).length > 0) {
-          return NextResponse.json({ prices: updatedPrices, source: "python", refreshedAt: new Date().toISOString() });
-        }
-      } catch (e: any) {
-        console.error("[refresh-prices] Python failed:", e.message);
       }
     }
 

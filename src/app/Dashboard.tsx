@@ -513,7 +513,14 @@ export default function Home() {
         // swaps in automatically (background-poll useEffect + the subtle
         // "Refreshing…" badge). Only surface real errors + the final success.
         if (data.error) {
-          toast({ title: "Screen failed — Yahoo rate-limited", description: data.error.slice(0, 100), variant: "destructive" });
+          const isWarmup = /warming up/i.test(data.error);
+          const isRateLimit = /rate.?limit|429/i.test(data.error);
+          toast({
+            title: isWarmup ? "Screen warming up" : isRateLimit ? "Data sources rate-limited" : "Screen failed",
+            description: isWarmup ? "First load after a server restart — fetching NSE data in the background, retry in ~30s."
+              : data.error.slice(0, 100),
+            ...(isWarmup ? {} : { variant: "destructive" as const }),
+          });
         } else if (!data.refreshing) {
           const label = mode === "bridge" ? "Bridge screen" : "Screen";
           const desc = (data as any).liveBlocked
@@ -530,7 +537,7 @@ export default function Home() {
       return data;
     } catch (e: any) {
       const msg = e?.name === "AbortError"
-        ? "Screen timed out — live scan took too long. Yahoo may be rate-limiting. Try again."
+        ? "Screen timed out — live scan took too long. Retrying automatically; or click Run Screen again."
         : e instanceof Error ? e.message : "Unknown";
       toast({ title: "Screen failed", description: msg, variant: "destructive" });
       return null;
@@ -896,7 +903,7 @@ export default function Home() {
         }
         setPositionPrices(prev => ({ ...prev, ...map }));
         const count = Object.keys(map).length;
-        const src = data.source === "zerodha" ? "Zerodha" : data.source === "python" ? "Python yfinance" : "Yahoo";
+        const src = data.source === "zerodha" ? "Zerodha" : data.source === "nse" ? "NSE live" : data.source === "python" ? "Python" : data.source === "cache" ? "last scan" : "Yahoo";
         toast({ title: "✅ Position prices refreshed", description: `${count} positions updated from ${src}` });
       } else if (data.error) {
         toast({ title: "Price refresh failed", description: data.error, variant: "destructive" });
@@ -1051,7 +1058,7 @@ export default function Home() {
         screenRef.current = updatedScreen;
         setScreen(updatedScreen);
         const count = Object.keys(data.prices).length;
-        const src = data.source === "zerodha" ? "Zerodha" : "Yahoo";
+        const src = data.source === "zerodha" ? "Zerodha" : data.source === "nse" ? "NSE live" : data.source === "cache" ? "last scan" : "Yahoo";
         toast({ title: "✅ Prices refreshed", description: `${count} stocks updated from ${src}` });
       }
     } catch (e: any) {
@@ -2063,7 +2070,7 @@ export default function Home() {
 
       {/* Footer — desktop only */}
       <footer className="hidden sm:block border-t border-border/60 py-3 text-center text-[10px] text-muted-foreground">
-        Live data from Yahoo Finance / Zerodha Kite · RSI(14) Wilder · Universe: Nifty Total Market · Built with Next.js 16
+        Live data from NSE (official bhavcopy) / Zerodha Kite · RSI(14) Wilder · Universe: Nifty Total Market · Built with Next.js 16
       </footer>
 
       {/* Mobile bottom nav — app-style */}
@@ -3314,7 +3321,9 @@ function ScreenPanel({ screen, running, topN, filters, elapsedMs, prevScreenSymb
             <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5 text-red-600" />
             <div className="flex-1">
               <p className="text-sm font-medium text-red-900">
-                {/rate.?limit|429|yahoo/i.test(screen.error) ? "Yahoo Finance rate-limited" : "Screen error"}
+                {/warming up/i.test(screen.error) ? "Warming up"
+                  : /rate.?limit|429/i.test(screen.error) ? "Data sources rate-limited"
+                  : "Screen error"}
               </p>
               <p className="text-xs mt-1 text-red-700">{screen.error}</p>
               <p className="text-xs mt-2 text-red-600">The screen will auto-retry. You can also click "Run Screen" again in a minute.</p>
@@ -3431,7 +3440,7 @@ function ScreenPanel({ screen, running, topN, filters, elapsedMs, prevScreenSymb
               <div>
                 <p className="text-sm font-medium text-foreground">No stocks passed the filters</p>
                 <p className="text-xs text-muted-foreground mt-1">
-                  This is usually because Yahoo Finance rate-limited the market cap lookup. Try again in 30 seconds.
+                  No stocks cleared every filter today — the RSI / market-cap / volume thresholds may be too strict for current conditions. Try lowering them in the Filters panel.
                 </p>
               </div>
               <p className="text-xs text-muted-foreground">

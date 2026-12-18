@@ -456,6 +456,37 @@ def cmd_stops(payload):
     }, default=str))
 
 
+def cmd_prices(argv):
+    """prices SYM1,SYM2,... — LTP for position refresh.
+    EOD close from the bhavcopy store, overlaid with live prices when reachable
+    (bounded 15s, best-effort). Falls back to EOD close for any symbol the
+    live pass misses. Output: {"prices": {sym: price}, "source": "nse", ...}"""
+    if len(argv) < 3:
+        print(json.dumps({"error": "prices needs a symbol list"}))
+        return
+    syms = [s.strip() for s in argv[2].split(",") if s.strip()]
+    hist = _load_history()
+    eod = {}
+    for sym in syms:
+        g = hist[hist["symbol"] == sym] if not hist.empty else pd.DataFrame()
+        if len(g):
+            eod[sym] = float(g.sort_values("date")["close"].iloc[-1])
+    live = _live_prices(syms, budget_s=15) if syms else {}
+    prices = {}
+    for sym in syms:
+        if sym in live:
+            prices[sym] = live[sym]
+        elif sym in eod:
+            prices[sym] = eod[sym]
+    print(json.dumps({
+        "prices": prices,
+        "liveCount": len(live),
+        "eodCount": sum(1 for s in syms if s in eod and s not in live),
+        "source": "nse",
+        "refreshedAt": pd.Timestamp.now(tz="UTC").isoformat(),
+    }))
+
+
 def cmd_status():
     hist = _load_history()
     if hist.empty:
@@ -488,6 +519,8 @@ def main():
         cmd_screen(top_n, filters)
     elif cmd == "stops":
         cmd_stops(json.loads(sys.argv[2]))
+    elif cmd == "prices":
+        cmd_prices(sys.argv)
     else:
         print(json.dumps({"error": f"unknown command: {cmd}"}))
 
