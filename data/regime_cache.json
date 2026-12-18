@@ -1,23 +1,23 @@
 {
   "state": {
-    "regime": "RISK-ON",
-    "sizeMultiplier": 1,
-    "niftyClose": 25763.69921875,
-    "niftyChangePct": 0.4031496916437005,
+    "regime": "CHOP",
+    "sizeMultiplier": 0.5,
+    "niftyClose": 25806.65,
+    "niftyChangePct": 0.5705322434504723,
     "niftyAbove50dma": true,
     "niftyAbove200dma": true,
-    "nifty50dma": 24504.7198828125,
-    "nifty200dma": 24012.85470703125,
-    "breadthPct": 71.73913043478261,
-    "breadthAdvancing": 33,
-    "breadthTotal": 46,
-    "volatilityPct": 16.080169021279236,
-    "description": "NIFTY above 50DMA & 200DMA with strong breadth — full capital deployment",
-    "recommendation": "Full position sizes. Favour breakouts and pullback entries.",
+    "nifty50dma": 24505.5788984375,
+    "nifty200dma": 24013.069460937502,
+    "breadthPct": 42.654181465934776,
+    "breadthAdvancing": 1321,
+    "breadthTotal": 3097,
+    "volatilityPct": 16.10158934259485,
+    "description": "NIFTY range-bound with mixed signals — selective deployment",
+    "recommendation": "50% capital. Only A-grade setups. Avoid extended names.",
     "flippedSessionsAgo": 0,
-    "previousRegime": null,
-    "asOf": "2026-12-18T08:35:14.617Z",
-    "dataSource": "python",
+    "previousRegime": "CHOP",
+    "asOf": "2026-12-18T09:45:29.690Z",
+    "dataSource": "nse",
     "status": "live",
     "sources": {
       "kite": {
@@ -30,10 +30,14 @@
         "ok": false,
         "reason": "chart endpoint returned no data (rate-limited HTTP 429 or blocked)"
       },
-      "python": {
+      "nse": {
         "tried": true,
         "ok": true,
         "candles": 246
+      },
+      "python": {
+        "tried": true,
+        "ok": false
       },
       "kite_ohlc": {
         "tried": false,
@@ -45,5 +49,5 @@
       }
     }
   },
-  "at": 1797582914617
+  "at": 1797587129690
 }
