@@ -41,6 +41,7 @@ type ScreenResponse = {
   error?: string;
   warning?: string;
   stale?: boolean;
+  liveBlocked?: boolean; // live scan failed; server served the last snapshot
   fallback?: boolean;
   cached?: boolean;
   refreshing?: boolean; // server is running a background scan — poll for fresh data
@@ -515,10 +516,15 @@ export default function Home() {
           toast({ title: "Screen failed — Yahoo rate-limited", description: data.error.slice(0, 100), variant: "destructive" });
         } else if (!data.refreshing) {
           const label = mode === "bridge" ? "Bridge screen" : "Screen";
-          const desc = (data as any).sync
-            ? `✅ Live data — ${data.top10.length} stocks in Top ${n}`
-            : `${data.top10.length} stocks in Top ${n}`;
-          toast({ title: `${label} complete`, description: desc });
+          const desc = (data as any).liveBlocked
+            // Live scan failed — server fell back to the last snapshot. Say so
+            // first: a sync response can ALSO be a live-blocked fallback (first
+            // load with every live source down), so check liveBlocked before sync.
+            ? `⚠️ Live scan failed — still showing the ${new Date(data.runAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} snapshot. Retried automatically on next load.`
+            : (data as any).sync
+              ? `✅ Live data — ${data.top10.length} stocks in Top ${n}`
+              : `${data.top10.length} stocks in Top ${n}`;
+          toast({ title: (data as any).liveBlocked ? `${label} could not refresh` : `${label} complete`, description: desc, ...(data as any).liveBlocked ? { variant: "destructive" as const } : {} });
         }
       }
       return data;
@@ -3288,6 +3294,15 @@ function ScreenPanel({ screen, running, topN, filters, elapsedMs, prevScreenSymb
         <div className="flex items-center gap-2 text-xs text-muted-foreground bg-muted/40 rounded-md px-3 py-1.5 w-fit">
           <RefreshCw className="w-3 h-3 animate-spin" />
           <span>Refreshing…</span>
+        </div>
+      )}
+      {/* Live-scan-failed banner — when every live source fails, the server
+       // serves the last snapshot and flags it (liveBlocked). Show WHY the data
+       // didn't update instead of silently presenting stale data as fresh. */}
+      {(screen as any).liveBlocked && (screen as any).warning && !screen.refreshing && (
+        <div className="flex items-start gap-2 text-xs text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-md px-3 py-2">
+          <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+          <span>{(screen as any).warning}</span>
         </div>
       )}
       {/* Error banner — real failures only. Title reflects the actual cause

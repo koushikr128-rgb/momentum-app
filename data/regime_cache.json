@@ -2,21 +2,21 @@
   "state": {
     "regime": "RISK-ON",
     "sizeMultiplier": 1,
-    "niftyClose": 25614.25,
-    "niftyChangePct": -0.20434734635330631,
+    "niftyClose": 25755.75,
+    "niftyChangePct": 0.3721709648191185,
     "niftyAbove50dma": true,
     "niftyAbove200dma": true,
-    "nifty50dma": 24444.047890625,
-    "nifty200dma": 24010.929462890625,
+    "nifty50dma": 24504.5608984375,
+    "nifty200dma": 24012.8149609375,
     "breadthPct": 73.91304347826086,
     "breadthAdvancing": 34,
     "breadthTotal": 46,
-    "volatilityPct": 16.14786186766445,
+    "volatilityPct": 16.077806805172763,
     "description": "NIFTY above 50DMA & 200DMA with strong breadth — full capital deployment",
     "recommendation": "Full position sizes. Favour breakouts and pullback entries.",
     "flippedSessionsAgo": 0,
     "previousRegime": "RISK-ON",
-    "asOf": "2026-12-17T08:11:38.399Z",
+    "asOf": "2026-12-18T05:48:07.638Z",
     "dataSource": "python",
     "status": "live",
     "sources": {
@@ -45,5 +45,5 @@
       }
     }
   },
-  "at": 1797495098399
+  "at": 1797572887639
 }

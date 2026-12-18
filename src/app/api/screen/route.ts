@@ -52,7 +52,11 @@ const cache = new Map<string, CacheEntry>();
 const CACHE_TTL_MS = 30 * 60 * 1000;
 // When cache is older than this, serve it instantly (stale) AND kick off a
 // background refresh — so the user never waits 90s or sees "Screen Failed".
-const STALE_REFRESH_MS = 2 * 60 * 1000;
+// Was 2min: every page GET then spawned a full 750-ticker Yahoo scan →
+// near-continuous scanning → Yahoo rate-limited this IP (crumb 429) → scans
+// failed → route re-cached the stale snapshot as "fresh" → screen stuck on old
+// data. 15min keeps data reasonably fresh WITHOUT the scan storm.
+const STALE_REFRESH_MS = 15 * 60 * 1000;
 let lastSuccessful: CacheEntry | null = null;
 // A single in-flight background refresh promise (prevents overlapping 90s scans)
 let refreshing: Promise<void> | null = null;
@@ -143,6 +147,12 @@ export async function GET(req: Request) {
     if (!result) result = await tryCsvScreen(SCAN_TOP_N,rsiMin, mcapMin, volMin, start);
     if (!result) result = await tryTypeScript(SCAN_TOP_N,rsiMin, mcapMin, volMin, start);
     if (!result) result = await tryPublishedScreen(SCAN_TOP_N,start);
+    if (result && result.backend === "published") {
+      // Live scan failed even on first load — flag the snapshot honestly
+      // instead of serving it as if it were fresh data.
+      result = { ...result, stale: true, liveBlocked: true,
+        warning: "Live scan failed — showing the last published snapshot. Click Run Screen to retry." };
+    }
     if (result) {
       cache.set(cacheKey, { data: result, ts: Date.now() });
       lastSuccessful = { data: result, ts: Date.now() };
@@ -192,15 +202,29 @@ export async function GET(req: Request) {
           result = await tryTypeScript(SCAN_TOP_N,rsiMin, mcapMin, volMin, rStart);
           tried.push(`typescript:${result ? "ok" : "fail"}`);
         }
+        let liveFailed = false;
         if (!result) {
+          liveFailed = true;
           result = await tryPublishedScreen(SCAN_TOP_N,rStart);
           tried.push(`published:${result ? "ok(stale)" : "fail"}`);
         }
         if (result) {
+          if (liveFailed) {
+            // Every LIVE source failed — the published snapshot is all we got.
+            // Do NOT record it as a fresh success: flag it so the UI can tell the
+            // user the refresh didn't produce new data (the exact
+            // "still 17th December even after refresh" bug).
+            const ts = result.publishedAt || result.runAt;
+            const dt = ts ? new Date(ts).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "the last successful scan";
+            result = {
+              ...result, stale: true, liveBlocked: true,
+              warning: `Live scan failed (Yahoo Finance is rate-limiting this server) — still showing the snapshot from ${dt}. The next load retries automatically; click Run Screen to retry now.`,
+            };
+          }
           cache.set(cacheKey, { data: result, ts: Date.now() });
-          lastSuccessful = { data: result, ts: Date.now() };
+          if (!liveFailed) lastSuccessful = { data: result, ts: Date.now() };
           if (result.backend !== "published") await persistScreenToDisk(result);
-          console.log(`[screen] background refresh done in ${Date.now() - rStart}ms via ${result.backend || "?"} — tried: ${tried.join(", ")}`);
+          console.log(`[screen] background refresh done in ${Date.now() - rStart}ms via ${result.backend || "?"}${liveFailed ? " (LIVE FAILED — serving stale snapshot, flagged)" : ""} — tried: ${tried.join(", ")}`);
         } else {
           console.log(`[screen] background refresh found no data after ${Date.now() - rStart}ms — tried: ${tried.join(", ")}`);
         }
