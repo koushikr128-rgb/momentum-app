@@ -203,6 +203,14 @@ const fmt = (n: number, d = 2) =>
 const fmtINR = (n: number) => "₹" + Math.round(n).toLocaleString("en-IN");
 const fmtPct = (n: number) => (isNaN(n) ? "—" : `${n > 0 ? "+" : ""}${n.toFixed(2)}%`);
 const IST = "Asia/Kolkata";
+// NSE market hours (client-side): Mon–Fri, 09:00–16:00 IST (pre-open incl.).
+// IST = UTC+5:30 with no DST, so this is pure epoch math (no locale formatting).
+function isNseOpenClient(now = new Date()): boolean {
+  const w = new Date(now.getTime() + (5 * 60 + 30) * 60 * 1000); // IST wall clock
+  const day = w.getUTCDay();
+  const mins = w.getUTCHours() * 60 + w.getUTCMinutes();
+  return day >= 1 && day <= 5 && mins >= 9 * 60 && mins < 16 * 60;
+}
 const fmtISTTime = (d: string | Date) => new Date(d).toLocaleTimeString("en-IN", { timeZone: IST, hour: "2-digit", minute: "2-digit" });
 const fmtISTDateTime = (d: string | Date) => new Date(d).toLocaleString("en-IN", { timeZone: IST, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const fmtISTDate = (d: string | Date) => new Date(d).toLocaleDateString("en-IN", { timeZone: IST, day: "2-digit", month: "short", year: "numeric" });
@@ -576,6 +584,34 @@ export default function Home() {
     runScreen(true);
   }, []);
   useEffect(() => { if (screen?.top10?.length > 0) try { localStorage.setItem("nifty_last_screen", JSON.stringify(screen)); } catch {} }, [screen]);
+
+  // ── In-market silent keep-fresh ────────────────────────────────
+  // "2:40 showing 2:05 data": an open tab sat idle — nothing re-fetched when
+  // the user came back. Two fixes, both silent (no toast, no spinner churn):
+  //   a) visibilitychange: returning to the tab with data >2min old re-fetches
+  //      immediately (server serves cache + kicks a background NSE refresh).
+  //   b) in-market poll: every 3 min while NSE is open, ask for fresh data.
+  // Own effect with [runScreen, running] deps — NOT inside the mount effect:
+  // that closure would freeze the first render's filters and running state.
+  useEffect(() => {
+    const dataAgeMs = () => {
+      const s = screenRef.current;
+      const ts = s?.runAt ? new Date(s.runAt).getTime() : 0;
+      return ts ? Date.now() - ts : Infinity;
+    };
+    const maybeSilentRefresh = () => {
+      if (document.visibilityState !== "visible") return;
+      if (running === "screen") return;
+      if (dataAgeMs() > 2 * 60 * 1000) runScreen(true);
+    };
+    const onVisibility = () => { if (document.visibilityState === "visible") maybeSilentRefresh(); };
+    document.addEventListener("visibilitychange", onVisibility);
+    const keepFresh = setInterval(() => { if (isNseOpenClient()) maybeSilentRefresh(); }, 3 * 60 * 1000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      clearInterval(keepFresh);
+    };
+  }, [runScreen, running]);
 
   // ===== Publish screen results to GitHub (for Vercel live app) =====
   // ===== Watchlist — stocks you're tracking, persists in localStorage =====

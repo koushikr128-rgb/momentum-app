@@ -54,14 +54,26 @@ const IS_SANDBOX = !RENDER_URL && process.env.VERCEL !== "1";
 
 type CacheEntry = { data: unknown; ts: number };
 const cache = new Map<string, CacheEntry>();
-const CACHE_TTL_MS = 30 * 60 * 1000;
-// When cache is older than this, serve it instantly (stale) AND kick off a
-// background refresh — so the user never waits 90s or sees "Screen Failed".
-// Was 2min: every page GET then spawned a full 750-ticker Yahoo scan →
-// near-continuous scanning → Yahoo rate-limited this IP (crumb 429) → scans
-// failed → route re-cached the stale snapshot as "fresh" → screen stuck on old
-// data. 15min keeps data reasonably fresh WITHOUT the scan storm.
-const STALE_REFRESH_MS = 15 * 60 * 1000;
+// Market-hours-aware TTL. During NSE hours (Mon–Sat 09:15–16:00 IST, including
+// the 9:00–9:15 pre-open window) prices move every minute, so a 30-min cache
+// served "2:05 data at 2:40". While open: cache valid 5 min, then a GET serves
+// the cached copy AND triggers a background NSE refresh (~25s) whose result the
+// client polls for. Closed: 30 min is plenty (EOD close doesn't change).
+// IST = UTC+5:30 exactly (no DST), so wall-clock is pure math — no locale
+// formatting pitfalls. Shift the epoch by +5:30 and read the UTC getters.
+const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
+function isNseOpen(now = new Date()): boolean {
+  const w = new Date(now.getTime() + IST_OFFSET_MS); // IST wall clock via getUTC*
+  const day = w.getUTCDay();                         // 0=Sun … 6=Sat
+  const mins = w.getUTCHours() * 60 + w.getUTCMinutes();
+  // NSE regular session: Mon–Fri, pre-open 09:00, close (incl. auction) 16:00
+  return day >= 1 && day <= 5 && mins >= 9 * 60 && mins < 16 * 60;
+}
+const MARKET_OPEN_TTL_MS = 5 * 60 * 1000;
+const MARKET_CLOSED_TTL_MS = 30 * 60 * 1000;
+function cacheTtlMs(): number {
+  return isNseOpen() ? MARKET_OPEN_TTL_MS : MARKET_CLOSED_TTL_MS;
+}
 let lastSuccessful: CacheEntry | null = null;
 // A single in-flight background refresh promise (prevents overlapping 90s scans)
 let refreshing: Promise<void> | null = null;
@@ -320,9 +332,9 @@ export async function GET(req: Request) {
   }
 
   // 1. Fresh cache hit → return instantly
-  if (cached && cacheAge < CACHE_TTL_MS) {
+  if (cached && cacheAge < cacheTtlMs()) {
     // If approaching staleness, proactively refresh in the background
-    if (cacheAge > STALE_REFRESH_MS) triggerBackgroundRefresh();
+    if (cacheAge > cacheTtlMs() / 2) triggerBackgroundRefresh();
     return NextResponse.json({
       ...sliceTopN(cached.data, topN),
       cached: true, cacheAge,
@@ -684,4 +696,5 @@ async function tryTypeScript(topN: number, rsiMin: number, mcapMin: number, volM
     return null;
   }
 }
+
 
