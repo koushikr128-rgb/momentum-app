@@ -19,17 +19,18 @@ import { computeMetrics } from "@/lib/indicators";
 import { classifyRegime, RegimeState, MarketRegime } from "@/lib/regime";
 import { fetchHistoricalData, fetchOHLCQuote } from "@/lib/kite";
 import type { Candle } from "@/lib/yahoo";
-import { exec } from "child_process";
+import { exec, execFile } from "child_process";
 import { promisify } from "util";
 import path from "path";
 import fs from "fs";
 
 const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
 
 const RENDER_URL = process.env.RENDER_URL || "";
 const IS_SANDBOX = !RENDER_URL && process.env.VERCEL !== "1";
 
-type SourceName = "kite" | "yahoo" | "python" | "kite_ohlc" | "cache";
+type SourceName = "kite" | "yahoo" | "nse" | "python" | "kite_ohlc" | "cache";
 type SourceResult = { tried: boolean; ok: boolean; reason?: string; candles?: number };
 type SourcesMap = Record<SourceName, SourceResult>;
 
@@ -37,6 +38,7 @@ function freshSources(): SourcesMap {
   return {
     kite: { tried: false, ok: false },
     yahoo: { tried: false, ok: false },
+    nse: { tried: false, ok: false },
     python: { tried: false, ok: false },
     kite_ohlc: { tried: false, ok: false },
     cache: { tried: false, ok: false },
@@ -67,6 +69,7 @@ async function fetchNiftyViaPython(): Promise<{
   candles: Candle[] | null;
   breadth: { advancing: number; total: number };
   reason?: string;
+  via?: "nse" | "python";
 }> {
   // 1. Try Render backend (Vercel deployment)
   if (RENDER_URL) {
@@ -94,12 +97,49 @@ async function fetchNiftyViaPython(): Promise<{
     return { candles: null, breadth: { advancing: 0, total: 0 }, reason: "Render backend returned no data" };
   }
 
-  // 2. Local Python (sandbox only — needs the vendored yfinance deps on disk).
-  //    Skip instantly on cloud deploys where the script/pylibs don't exist.
+  // 2. NSE backend (sandbox): index candles via one ^NSEI chart call + breadth
+  //    from the LOCAL bhavcopy store (whole universe, zero extra downloads).
+  //    Falls back below if the script/store isn't present.
+  const nseScript = path.join(process.cwd(), "scripts", "nse_backend.py");
+  const nseReady = IS_SANDBOX
+    && fs.existsSync(nseScript)
+    && fs.existsSync(path.join(process.cwd(), "data", "nse_history.csv.gz"));
+  let nseFailReason = "";
+  if (!nseReady) {
+    nseFailReason = "NSE backend unavailable (not sandbox or missing store)";
+  }
+  try {
+    const python = process.env.PYTHON
+      || (fs.existsSync("/home/z/.venv/bin/python3") ? "/home/z/.venv/bin/python3" : "python3");
+    const { stdout, stderr } = await execFileAsync(
+      python, [nseScript, "nifty"],
+      { timeout: 25_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, PYTHONPATH: "" } }
+    );
+    if (stderr) console.error("[regime] NSE stderr:", stderr.slice(0, 200));
+    const data = JSON.parse(stdout.trim().split("\n").pop() || "{}");
+    if (data.error || !data.nifty_candles || data.nifty_candles.length < 220) {
+      const baseReason = data.error || "insufficient candles returned";
+      console.error("[regime] NSE nifty failed:", baseReason);
+      nseFailReason = `NSE backend: ${baseReason}`;
+    } else {
+      return {
+        candles: data.nifty_candles as Candle[],
+        breadth: {
+          advancing: data.breadth?.advancing || 0,
+          total: data.breadth?.total || 0,
+        },
+        via: "nse",
+      };
+    }
+  } catch (e: any) {
+    console.error("[regime] NSE exec failed:", e.message);
+    const flat = String(e.message || "").replace(/\s+/g, " ").trim();
+    nseFailReason = `NSE exec failed: ${flat.slice(0, 300)}`;
+  }
+  // 3. yfinance backend — legacy fallback when the NSE path failed above.
   const pyScript = path.join(process.cwd(), "scripts", "yfinance_backend.py");
-  const pyLibs = path.join(process.cwd(), "pylibs");
-  if (!IS_SANDBOX || !fs.existsSync(pyScript) || !fs.existsSync(pyLibs)) {
-    return { candles: null, breadth: { advancing: 0, total: 0 }, reason: "Python backend unavailable (not sandbox or missing scripts/pylibs)" };
+  if (!fs.existsSync(pyScript)) {
+    return { candles: null, breadth: { advancing: 0, total: 0 }, reason: nseFailReason || "No NIFTY source available (no NSE store, no yfinance backend)" };
   }
   let pyStderr = "";
   try {
@@ -140,6 +180,7 @@ async function fetchNiftyViaPython(): Promise<{
         advancing: data.breadth?.advancing || 0,
         total: data.breadth?.total || 0,
       },
+      via: "python",
     };
   } catch (e: any) {
     console.error("[regime] Python exec failed:", e.message);
@@ -317,8 +358,10 @@ export async function GET(req: Request) {
       if (pyResult.candles && pyResult.candles.length >= 220) {
         niftyCandles = pyResult.candles;
         breadth = pyResult.breadth;
-        dataSource = "python";
-        sources.python = { tried: true, ok: true, candles: pyResult.candles.length };
+        // "nse" = nse_backend.py (index + store breadth); "python" = legacy
+        // yfinance backend. Label the actual winner, not the umbrella step.
+        dataSource = pyResult.via === "nse" ? "nse" : "python";
+        sources[pyResult.via === "nse" ? "nse" : "python"] = { tried: true, ok: true, candles: pyResult.candles.length };
       } else {
         sources.python = { tried: true, ok: false, reason: pyResult.reason || "insufficient candles" };
       }

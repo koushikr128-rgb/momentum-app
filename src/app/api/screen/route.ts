@@ -212,7 +212,6 @@ export async function GET(req: Request) {
         cacheAge: cached ? cacheAge : (lastSuccessful ? Date.now() - lastSuccessful.ts : 0),
         elapsedMs: Date.now() - start,
         topN, filters: { rsiMin, mcapMin, volMin },
-        warning: "Refreshing in background — fresh data appears shortly.",
       });
     }
     // First-ever load: try fast published fallback, else synchronous scan
@@ -225,7 +224,6 @@ export async function GET(req: Request) {
         ...sliceTopN(published, topN), refreshing: true,
         elapsedMs: Date.now() - start,
         topN, filters: { rsiMin, mcapMin, volMin },
-        warning: "Refreshing in background — fresh data appears shortly.",
       });
     }
     // No data anywhere — block on synchronous scan (first load only).
@@ -353,7 +351,7 @@ export async function GET(req: Request) {
       refreshing: true,
       elapsedMs: Date.now() - start,
       topN, filters: { rsiMin, mcapMin, volMin },
-      warning: (cached.data as any)?.stale ? (cached.data as any)?.warning : "Refreshing in background — latest data will appear shortly.",
+      warning: (cached.data as any)?.stale ? (cached.data as any)?.warning : undefined,
     });
   }
 
@@ -368,7 +366,7 @@ export async function GET(req: Request) {
       ...sliceTopN(published, topN), refreshing: true,
       elapsedMs: Date.now() - start,
       topN, filters: { rsiMin, mcapMin, volMin },
-      warning: published.stale ? published.warning : "Refreshing in background — latest data will appear shortly.",
+      warning: published.stale ? published.warning : undefined,
     });
   }
 
@@ -387,7 +385,7 @@ export async function GET(req: Request) {
       cacheAge: Date.now() - lastSuccessful.ts,
       elapsedMs: Date.now() - start,
       filters: { rsiMin, mcapMin, volMin },
-      warning: (lsData as any)?.stale ? (lsData as any)?.warning : "Refreshing in background — latest data will appear shortly.",
+      warning: (lsData as any)?.stale ? (lsData as any)?.warning : undefined,
     });
   }
 

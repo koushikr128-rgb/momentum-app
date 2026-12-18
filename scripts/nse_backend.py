@@ -487,6 +487,107 @@ def cmd_prices(argv):
     }))
 
 
+def cmd_sparklines(argv):
+    """sparklines SYM1,SYM2,... — last 30 EOD closes per symbol for the mini
+    charts. Reads ONLY the local bhavcopy store (no network, no Yahoo)."""
+    if len(argv) < 3:
+        print(json.dumps({"error": "sparklines needs a symbol list"}))
+        return
+    syms = [s.strip().upper() for s in argv[2].split(",") if s.strip()]
+    hist = _load_history()
+    out = {}
+    if not hist.empty:
+        # one pass over the whole store, grouped by symbol — cheaper than a
+        # per-symbol filter over ~914k rows
+        sub = hist[hist["symbol"].isin(syms)]
+        for sym, g in sub.groupby("symbol"):
+            closes = g.sort_values("date")["close"].tail(30).tolist()
+            if len(closes) > 5:
+                out[sym] = [float(c) for c in closes]
+    # Live overlay: while today's session runs (its bhavcopy only lands after
+    # close), append the live LTP as the last point so the sparkline ends at
+    # the same price the row displays. Best-effort, bounded 15s — on failure
+    # the sparkline simply ends at yesterday's EOD close.
+    from datetime import datetime, timezone, timedelta
+    ist_today = datetime.now(timezone(timedelta(hours=5, minutes=30))).strftime("%Y-%m-%d")
+    store_last = str(hist["date"].max())[:10] if not hist.empty else None
+    if store_last and store_last < ist_today and out:
+        live = _live_prices(sorted(out.keys()), budget_s=15)
+        for sym, ltp in live.items():
+            if ltp and sym in out:
+                out[sym] = (out[sym] + [float(ltp)])[-30:]
+    print(json.dumps({
+        "sparklines": out,
+        "source": "nse",
+        "storeLast": store_last,
+        "refreshedAt": pd.Timestamp.now(tz="UTC").isoformat(),
+    }))
+
+
+def cmd_nifty():
+    """NIFTY index candles + market breadth for /api/regime.
+    Index: one ^NSEI chart call (the EQ bhavcopy store carries stocks only and
+    the mirror has no index files — verified 404). Breadth: % of store symbols
+    above their 50-DMA, computed from the LOCAL store — replaces the old
+    47-ticker yfinance breadth download. Live index LTP overlaid best-effort."""
+    import urllib.request, urllib.parse
+    u = "https://query1.finance.yahoo.com/v8/finance/chart/%5ENSEI?range=1y&interval=1d"
+    req = urllib.request.Request(u, headers={"User-Agent": "Mozilla/5.0"})
+    try:
+        with urllib.request.urlopen(req, timeout=15) as r:
+            d = json.loads(r.read().decode())
+        m = d["chart"]["result"][0]
+        ts = m.get("timestamp") or []
+        q = (m.get("indicators") or {}).get("quote") or [{}]
+        q = q[0] if isinstance(q, list) else q
+        candles = []
+        for i in range(len(ts)):
+            o, h, l, c = q.get("open", [None]*len(ts))[i], q.get("high", [None]*len(ts))[i], \
+                         q.get("low", [None]*len(ts))[i], q.get("close", [None]*len(ts))[i]
+            if c is None:
+                continue
+            candles.append({
+                "timestamp": int(ts[i]),
+                "open": float(o if o is not None else c),
+                "high": float(h if h is not None else c),
+                "low": float(l if l is not None else c),
+                "close": float(c),
+                "volume": float((m.get("indicators", {}).get("quote", [{}])[0].get("volume", [0]*len(ts))[i] or 0)),
+            })
+        if len(candles) < 220:
+            print(json.dumps({"error": f"NIFTY chart too short: {len(candles)} candles"}))
+            return
+        # Live LTP for the last candle (during market hours Yahoo's chart is
+        # delayed ~15min for NSE; still better than yesterday's close).
+        ltp = m.get("meta", {}).get("regularMarketPrice")
+        if ltp and candles and ts and candles[-1]["timestamp"] == ts[-1]:
+            candles[-1]["close"] = float(ltp)
+    except Exception as e:
+        print(json.dumps({"error": f"NIFTY chart fetch failed: {e}"}))
+        return
+
+    # Breadth from the LOCAL store: % of symbols whose latest close is above
+    # their 50-DMA. Covers the whole universe (~2000 symbols), not a 47-stock
+    # sample, and costs zero network calls.
+    hist = _load_history()
+    advancing = total = 0
+    if not hist.empty:
+        import numpy as np
+        h = hist.sort_values(["symbol", "date"])
+        # one groupby pass: symbol is "advancing" iff its latest close is above
+        # the mean of its last 50 EOD closes (needs >=50 days of history)
+        counts = h.groupby("symbol")["close"].apply(
+            lambda s: len(s) >= 50 and float(s.values[-1]) > float(np.mean(s.values[-50:])))
+        advancing = int(counts.sum())
+        total = int(counts.size)
+    print(json.dumps({
+        "nifty_candles": candles,
+        "breadth": {"advancing": advancing, "total": total,
+                    "pct": (advancing / total * 100) if total > 0 else 50.0},
+        "breadthSource": "nse-store",
+    }, default=str))
+
+
 def cmd_status():
     hist = _load_history()
     if hist.empty:
@@ -521,6 +622,10 @@ def main():
         cmd_stops(json.loads(sys.argv[2]))
     elif cmd == "prices":
         cmd_prices(sys.argv)
+    elif cmd == "sparklines":
+        cmd_sparklines(sys.argv)
+    elif cmd == "nifty":
+        cmd_nifty()
     else:
         print(json.dumps({"error": f"unknown command: {cmd}"}))
 

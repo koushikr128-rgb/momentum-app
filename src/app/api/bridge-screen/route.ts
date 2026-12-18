@@ -113,7 +113,6 @@ export async function GET(req: Request) {
       ...(cached.data as object),
       cached: true, stale: true, cacheAge, refreshing: true,
       elapsedMs: Date.now() - start,
-      warning: "Refreshing in background — latest data will appear shortly.",
     });
   }
 
@@ -129,7 +128,6 @@ export async function GET(req: Request) {
       cached: true, stale: true, fallback: true, refreshing: true,
       cacheAge: Date.now() - lastSuccessful.ts,
       elapsedMs: Date.now() - start,
-      warning: "Refreshing in background — latest data will appear shortly.",
     });
   }
 

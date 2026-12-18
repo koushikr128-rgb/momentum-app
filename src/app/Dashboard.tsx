@@ -2494,6 +2494,7 @@ function RegimeBanner({ regime, loading, error, onRefresh }: { regime: RegimeSta
                 }`}>
                   {r.dataSource === "kite" ? "via Kite"
                     : r.dataSource === "yahoo" ? "via Yahoo"
+                    : r.dataSource === "nse" ? "via NSE"
                     : r.dataSource === "python" ? "via Python"
                     : r.dataSource === "kite_ohlc" ? "degraded"
                     : r.dataSource === "stale" ? "cached"
