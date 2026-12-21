@@ -41,7 +41,7 @@ import pandas as pd
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from yfinance_backend import compute_metrics  # identical math as the Yahoo backend
+from yfinance_backend import compute_metrics, _compute_pullback_bridge, _lookup_csv, _fuzzy_match_csv  # identical math as the Yahoo backend
 
 BASE = "/home/z/my-project"
 HISTORY_PATH = os.path.join(BASE, "data", "nse_history.csv.gz")
@@ -602,6 +602,79 @@ def cmd_status():
     }))
 
 
+def cmd_analyze(symbol: str):
+    """NSE-primary single-stock analyze — same payload as the Yahoo backend's
+    cmd_analyze: shared compute_metrics (indicators + setup + trade plan) plus
+    the Pullback Bridge, computed from the LOCAL bhavcopy store with a live
+    LTP overlay during market hours. Yahoo only needed for store misses."""
+    sym_clean = (symbol or "").upper().replace(".NS", "").strip()
+    if not sym_clean:
+        print(json.dumps({"error": "Symbol is required"}))
+        return
+
+    hist = _load_history()
+    g = hist[hist["symbol"] == sym_clean].sort_values("date") if not hist.empty else pd.DataFrame()
+    if len(g) < 220:
+        err = (f"Could not fetch data for {sym_clean} (got {len(g)} rows). "
+               "This usually means the symbol doesn't exist on NSE or has insufficient history.")
+        print(json.dumps({"error": err, "query": sym_clean,
+                          "suggestions": _fuzzy_match_csv(sym_clean, limit=5)}))
+        return
+
+    # Same candle shape cmd_screen feeds compute_metrics
+    today_ts = pd.Timestamp.now(tz="Asia/Kolkata").normalize().tz_localize(None)
+    candles = pd.DataFrame({
+        "Open": g["open"].to_numpy(),
+        "High": g["high"].to_numpy(),
+        "Low": g["low"].to_numpy(),
+        "Close": g["close"].to_numpy(),
+        "Volume": g["volume"].to_numpy(),
+    }, index=pd.DatetimeIndex(g["date"].to_numpy()))
+
+    # Live overlay so today's session shows up (same rule as the screen)
+    if g["date"].max() < today_ts:
+        try:
+            live = _live_prices([sym_clean], budget_s=10)
+            if live.get(sym_clean):
+                candles = _with_synthetic_today(candles, live[sym_clean], today_ts)
+        except Exception:
+            pass  # overlay is best-effort; EOD data still analyzes fine
+
+    m = compute_metrics(sym_clean, candles)
+    if not m:
+        print(json.dumps({"error": f"Could not compute indicators for {sym_clean}"}))
+        return
+
+    # Pullback Bridge off the same candles (store has ~18 monthly candles —
+    # enough for the 15-candle monthly RSI the Yahoo path wants). The live
+    # synthetic candle carries NaN volume (compute_metrics drops it); zero-fill
+    # for the bridge so close/volume lengths match — a 0-volume candle can't
+    # win the highest-volume anchor-candle pick, so the bridge stays honest.
+    try:
+        bridge_df = candles
+        if bridge_df["Volume"].isna().any():
+            bridge_df = bridge_df.copy()
+            bridge_df["Volume"] = bridge_df["Volume"].fillna(0)
+        pullback_bridge = _compute_pullback_bridge(bridge_df)
+    except Exception:
+        pullback_bridge = None
+
+    csv_info = _lookup_csv(sym_clean)
+    if not csv_info:
+        lookup = _mcap_lookup()
+        csv_info = lookup.get(sym_clean, {})
+    result = {**m, **{
+        "symbol": sym_clean,
+        "longName": csv_info.get("longName", sym_clean),
+        "sector": csv_info.get("sector", "—"),
+        "industry": csv_info.get("industry", "—"),
+        "marketCapCr": csv_info.get("marketCapCr", 0),
+        "pullbackBridge": pullback_bridge,
+        "dataSource": "nse",
+    }}
+    print(json.dumps(result, default=str))
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "screen"
     if cmd == "sync":
@@ -626,6 +699,8 @@ def main():
         cmd_sparklines(sys.argv)
     elif cmd == "nifty":
         cmd_nifty()
+    elif cmd == "analyze":
+        cmd_analyze(sys.argv[2] if len(sys.argv) > 2 else "")
     else:
         print(json.dumps({"error": f"unknown command: {cmd}"}))
 

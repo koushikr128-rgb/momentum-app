@@ -1188,6 +1188,12 @@ def _compute_pullback_bridge(df):
 def cmd_analyze(symbol: str):
     """Analyze a single stock — full indicators + setup + signal + trade plan + Pullback Bridge."""
     try:
+        if yf is None:
+            print(json.dumps({
+                "error": "yfinance is not installed in the backend venv — Yahoo analyze unavailable. "
+                         "Try the NSE-primary path (nse_backend.py analyze) instead.",
+            }))
+            return
         sym_clean = symbol.upper().replace(".NS", "").strip()
         if not sym_clean:
             print(json.dumps({"error": "Symbol is required"}))

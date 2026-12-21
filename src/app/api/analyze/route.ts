@@ -54,14 +54,34 @@ export async function GET(req: Request) {
     } catch {}
   }
 
-  // 2. Local Python (sandbox only)
+  // 2. Local Python (sandbox only) — NSE-primary (bhavcopy store + live overlay),
+  //    Yahoo fallback for symbols missing from the store
   if (IS_SANDBOX) {
+    const py = process.env.PYTHON || "/home/z/.venv/bin/python3";
+    const runPy = (script: string) =>
+      execAsync(`${py} ${script} analyze ${clean}`, {
+        timeout: 25000,
+        maxBuffer: 5 * 1024 * 1024,
+        env: { ...process.env, PYTHONPATH: "" },
+      });
+
+    // 2a. NSE store (nse_backend.py) — primary
+    try {
+      const nseScript = path.join(process.cwd(), "scripts", "nse_backend.py");
+      const { stdout } = await runPy(nseScript);
+      const data = JSON.parse(stdout);
+      if (!data.error) {
+        return NextResponse.json({ ...data, analyzedAt: new Date().toISOString() });
+      }
+      console.error("[analyze] NSE error for", clean, ":", data.error);
+    } catch (e: any) {
+      console.error("[analyze] NSE failed for", clean, ":", e.message);
+    }
+
+    // 2b. Yahoo fallback (yfinance_backend.py) — only reached on store miss/failure
     try {
       const scriptPath = path.join(process.cwd(), "scripts", "yfinance_backend.py");
-      const { stdout } = await execAsync(
-        `${process.env.PYTHON || "/home/z/.venv/bin/python3"} ${scriptPath} analyze ${clean}`,
-        { timeout: 25000, maxBuffer: 5 * 1024 * 1024, env: { ...process.env, PYTHONPATH: "" } }
-      );
+      const { stdout } = await runPy(scriptPath);
       const data = JSON.parse(stdout);
       if (data.error) {
         return NextResponse.json(
