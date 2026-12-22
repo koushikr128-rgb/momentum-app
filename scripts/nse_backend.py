@@ -676,12 +676,23 @@ def cmd_analyze(symbol: str):
 
 
 def _fo_symbols() -> set:
-    """NSE F&O tradable symbols (official fo_mktlots.csv), cached 7 days in
-    data/fo_lots.json. Best-effort: an empty set just means the UI shows '—'.
-    Context: NSE cash shorts are intraday-only; overnight short exposure
-    requires F&O (or SLB), so candidates in this set are the ones that can
-    actually be held short overnight."""
+    """NSE F&O tradable stock symbols, cached 7 days in data/fo_lots.json.
+    Primary source: Dhan's public scrip master (no auth, daily-updated) — the
+    NSE FUTSTK (single-stock futures) contracts ARE the F&O stock universe.
+    Secondary: NSE's official fo_mktlots.csv (blocks scripted requests with 403,
+    kept as a fallback). Final fallback: the stale cache, so an old list beats
+    no list. Context: NSE cash shorts are intraday-only; overnight short
+    exposure requires F&O (or SLB), so this set = what can be shorted overnight."""
     cache_path = os.path.join(BASE, "data", "fo_lots.json")
+
+    def _from_cache() -> set:
+        try:
+            with open(cache_path) as f:
+                d = json.load(f)
+            return set(d.get("symbols", []))
+        except Exception:
+            return set()
+
     try:
         if os.path.exists(cache_path):
             with open(cache_path) as f:
@@ -690,6 +701,32 @@ def _fo_symbols() -> set:
                 return set(d.get("symbols", []))
     except Exception:
         pass
+    # ---- primary: Dhan scrip master (29 MB CSV, stream-parse FUTSTK rows) ----
+    try:
+        import csv as _csv, io as _io, re as _re
+        text = _http_get("https://images.dhan.co/api-data/api-scrip-master.csv", timeout=90).decode("utf-8", "replace")
+        syms = set()
+        for row in _csv.DictReader(_io.StringIO(text)):
+            if row.get("SEM_EXM_EXCH_ID") != "NSE" or row.get("SEM_INSTRUMENT_NAME") != "FUTSTK":
+                continue
+            ts = (row.get("SEM_TRADING_SYMBOL") or "").strip().upper()
+            if not ts or "NSETEST" in ts:  # exchange test contracts, not real stocks
+                continue
+            body = ts[:-4] if ts.endswith("-FUT") else ts
+            # drop the trailing expiry segment ("-28Dec2026") — keeps M&M / BAJAJ-AUTO intact
+            parts = body.rsplit("-", 1)
+            underlying = parts[0] if len(parts) > 1 and _re.search(r"\d", parts[1]) and _re.search(r"[A-Z]", parts[1]) else body
+            syms.add(underlying)
+        if len(syms) >= 100:  # sanity: the NSE F&O stock universe is ~200+
+            with open(cache_path, "w") as f:
+                json.dump({"fetchedAt": pd.Timestamp.now().isoformat(),
+                           "source": "dhan-scrip-master (NSE FUTSTK contracts)",
+                           "symbols": sorted(syms)}, f)
+            return syms
+        print(f"[nse] Dhan scrip master returned only {len(syms)} F&O symbols — ignoring", file=sys.stderr)
+    except Exception as e:
+        print(f"[nse] F&O list via Dhan failed (best-effort): {e}", file=sys.stderr)
+    # ---- secondary: NSE archives (usually 403 for scripts) ----
     try:
         url = "https://nsearchives.nseindia.com/content/fo/fo_mktlots.csv"
         text = _http_get(url, timeout=10).decode("utf-8", "replace")
@@ -702,7 +739,11 @@ def _fo_symbols() -> set:
             return set(syms)
     except Exception as e:
         print(f"[nse] F&O list fetch failed (best-effort): {e}", file=sys.stderr)
-    return set()
+    # ---- final fallback: stale cache beats no list ----
+    stale = _from_cache()
+    if stale:
+        print(f"[nse] F&O list fetch failed — using stale cache ({len(stale)} symbols)", file=sys.stderr)
+    return stale
 
 
 def cmd_shorts(top_n: int = 15, filters: dict | None = None):
@@ -714,6 +755,7 @@ def cmd_shorts(top_n: int = 15, filters: dict | None = None):
     rsi_max = float(f.get("rsi_max", 50))
     mcap_min_cr = float(f.get("mcap_min_cr", 200))
     vol_min = float(f.get("vol_min", 20000))
+    fno_only = bool(f.get("fno_only", False))
 
     hist = _load_history()
     if hist.empty:
@@ -757,7 +799,16 @@ def cmd_shorts(top_n: int = 15, filters: dict | None = None):
                        # "—" instead of a false "cash-only" claim
                        "fno": (m["symbol"] in fo) if fo else None})
     ranked.sort(key=lambda x: x.get("shortScore", 0), reverse=True)
-    out = ranked[:top_n]
+    # F&O-only filter: keep just the stocks with live single-stock futures —
+    # the only cash names that can be shorted overnight (F&O/SLB).
+    fno_warning = None
+    filtered = ranked
+    if fno_only:
+        if fo:
+            filtered = [s for s in ranked if s.get("fno")]
+        else:
+            fno_warning = "F&O list unavailable — showing all weak candidates (verify tradability before shorting)"
+    out = filtered[:top_n]
     for i, s in enumerate(out):
         s["rank"] = i + 1
 
@@ -788,6 +839,9 @@ def cmd_shorts(top_n: int = 15, filters: dict | None = None):
         "passedData": len(rows),
         "passedWeak": len(passed_weak),
         "passedMc": len(ranked),
+        "passedFno": len(filtered),
+        "fnoOnly": fno_only,
+        "fnoWarning": fno_warning,
         "top10": out,
         "runAt": pd.Timestamp.now(tz="UTC").isoformat(),
         "storeLast": str(last_day)[:10],

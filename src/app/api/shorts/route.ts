@@ -67,10 +67,10 @@ async function persistShortsToDisk(data: any) {
   } catch {}
 }
 
-async function tryNseShorts(topN: number, rsiMax: number, mcapMin: number, volMin: number, start: number) {
+async function tryNseShorts(topN: number, rsiMax: number, mcapMin: number, volMin: number, start: number, fnoOnly: boolean = false) {
   if (!NSE_READY) { console.log("[shorts] NSE skip: store not ready"); return null; }
   try {
-    const filtersJson = JSON.stringify({ rsi_max: rsiMax, mcap_min_cr: mcapMin, vol_min: volMin });
+    const filtersJson = JSON.stringify({ rsi_max: rsiMax, mcap_min_cr: mcapMin, vol_min: volMin, fno_only: fnoOnly });
     const { stdout, stderr } = await execFileAsync(
       PYTHON,
       [NSE_SCRIPT, "shorts", String(SCAN_TOP_N), filtersJson],
@@ -116,13 +116,13 @@ function sliceTopN(data: any, topN: number) {
   return { ...data, top10: (data.top10 || []).slice(0, topN) };
 }
 
-function triggerBackgroundRefresh(cacheKey: string, rsiMax: number, mcapMin: number, volMin: number) {
+function triggerBackgroundRefresh(cacheKey: string, rsiMax: number, mcapMin: number, volMin: number, fnoOnly: boolean = false) {
   if (refreshing && refreshingKey === cacheKey) return;
   refreshingKey = cacheKey;
   refreshing = (async () => {
     const rStart = Date.now();
     try {
-      let result: any = await tryNseShorts(SCAN_TOP_N, rsiMax, mcapMin, volMin, rStart);
+      let result: any = await tryNseShorts(SCAN_TOP_N, rsiMax, mcapMin, volMin, rStart, fnoOnly);
       let liveFailed = false;
       if (!result) {
         liveFailed = true;
@@ -158,8 +158,11 @@ export async function GET(req: Request) {
   const rsiMax = Number(url.searchParams.get("rsiMax") || "50");
   const mcapMin = Number(url.searchParams.get("mcapMin") || "200");
   const volMin = Number(url.searchParams.get("volMin") || "20000");
+  // F&O-only by default: keep just the stocks with live single-stock futures —
+  // the only cash names that can actually be shorted overnight (F&O/SLB).
+  const fnoOnly = url.searchParams.get("fnoOnly") !== "0";
 
-  const cacheKey = `${rsiMax}-${mcapMin}-${volMin}`;
+  const cacheKey = `${rsiMax}-${mcapMin}-${volMin}-${fnoOnly ? 1 : 0}`;
   const cached = cache.get(cacheKey);
   const cacheAge = cached ? Date.now() - cached.ts : Infinity;
 
@@ -167,13 +170,13 @@ export async function GET(req: Request) {
   if (sync) {
     const existing = cached?.data ?? lastSuccessful?.data;
     if (existing) {
-      triggerBackgroundRefresh(cacheKey, rsiMax, mcapMin, volMin);
+      triggerBackgroundRefresh(cacheKey, rsiMax, mcapMin, volMin, fnoOnly);
       return NextResponse.json({
         ...sliceTopN(existing, topN),
         cached: true, refreshing: true,
         cacheAge: cached ? cacheAge : 0,
         elapsedMs: Date.now() - start,
-        topN, filters: { rsiMax, mcapMin, volMin },
+        topN, filters: { rsiMax, mcapMin, volMin, fnoOnly },
       });
     }
     // First-ever load: published fallback, else block on a synchronous scan
@@ -181,14 +184,14 @@ export async function GET(req: Request) {
     if (published) {
       cache.set(cacheKey, { data: published, ts: Date.now() });
       lastSuccessful = { data: published, ts: Date.now() };
-      triggerBackgroundRefresh(cacheKey, rsiMax, mcapMin, volMin);
+      triggerBackgroundRefresh(cacheKey, rsiMax, mcapMin, volMin, fnoOnly);
       return NextResponse.json({
         ...sliceTopN(published, topN), refreshing: true,
         elapsedMs: Date.now() - start,
-        topN, filters: { rsiMax, mcapMin, volMin },
+        topN, filters: { rsiMax, mcapMin, volMin, fnoOnly },
       });
     }
-    let result: any = await tryNseShorts(SCAN_TOP_N, rsiMax, mcapMin, volMin, start);
+    let result: any = await tryNseShorts(SCAN_TOP_N, rsiMax, mcapMin, volMin, start, fnoOnly);
     if (result && result.backend === "published") {
       result = { ...result, stale: true, liveBlocked: true };
     }
@@ -199,7 +202,7 @@ export async function GET(req: Request) {
       return NextResponse.json({
         ...sliceTopN(result, topN), sync: true,
         elapsedMs: Date.now() - start,
-        topN, filters: { rsiMax, mcapMin, volMin },
+        topN, filters: { rsiMax, mcapMin, volMin, fnoOnly },
       });
     }
     return NextResponse.json({
@@ -207,12 +210,12 @@ export async function GET(req: Request) {
       universeSize: 0, passedData: 0, passedWeak: 0, passedMc: 0, top10: [],
       runAt: new Date().toISOString(),
       elapsedMs: Date.now() - start, cached: false,
-      topN, filters: { rsiMax, mcapMin, volMin },
+      topN, filters: { rsiMax, mcapMin, volMin, fnoOnly },
     });
   }
 
   function startBackgroundIfStale() {
-    if (!cached || cacheAge >= cacheTtlMs() / 2) triggerBackgroundRefresh(cacheKey, rsiMax, mcapMin, volMin);
+    if (!cached || cacheAge >= cacheTtlMs() / 2) triggerBackgroundRefresh(cacheKey, rsiMax, mcapMin, volMin, fnoOnly);
   }
 
   // 1. Fresh cache hit → serve + proactively refresh past half-TTL
@@ -223,19 +226,19 @@ export async function GET(req: Request) {
       cached: true, cacheAge,
       refreshing: refreshingKey === cacheKey,
       elapsedMs: Date.now() - start,
-      topN, filters: { rsiMax, mcapMin, volMin },
+      topN, filters: { rsiMax, mcapMin, volMin, fnoOnly },
     });
   }
 
   // 2. Stale cache → serve instantly + background refresh
   if (cached) {
-    triggerBackgroundRefresh(cacheKey, rsiMax, mcapMin, volMin);
+    triggerBackgroundRefresh(cacheKey, rsiMax, mcapMin, volMin, fnoOnly);
     return NextResponse.json({
       ...sliceTopN(cached.data, topN),
       cached: true, cacheAge,
       refreshing: refreshingKey === cacheKey,
       elapsedMs: Date.now() - start,
-      topN, filters: { rsiMax, mcapMin, volMin },
+      topN, filters: { rsiMax, mcapMin, volMin, fnoOnly },
     });
   }
 
@@ -243,17 +246,17 @@ export async function GET(req: Request) {
   const published = await tryPublishedShorts(start);
   if (published) {
     cache.set(cacheKey, { data: published, ts: Date.now() });
-    triggerBackgroundRefresh(cacheKey, rsiMax, mcapMin, volMin);
+    triggerBackgroundRefresh(cacheKey, rsiMax, mcapMin, volMin, fnoOnly);
     return NextResponse.json({
       ...sliceTopN(published, topN),
       cached: true, refreshing: refreshingKey === cacheKey,
       elapsedMs: Date.now() - start,
-      topN, filters: { rsiMax, mcapMin, volMin },
+      topN, filters: { rsiMax, mcapMin, volMin, fnoOnly },
     });
   }
 
   // 4. Nothing anywhere — block on a synchronous scan (first load only)
-  let result: any = await tryNseShorts(SCAN_TOP_N, rsiMax, mcapMin, volMin, start);
+  let result: any = await tryNseShorts(SCAN_TOP_N, rsiMax, mcapMin, volMin, start, fnoOnly);
   if (result) {
     cache.set(cacheKey, { data: result, ts: Date.now() });
     lastSuccessful = { data: result, ts: Date.now() };
@@ -261,7 +264,7 @@ export async function GET(req: Request) {
     return NextResponse.json({
       ...sliceTopN(result, topN), sync: true,
       elapsedMs: Date.now() - start,
-      topN, filters: { rsiMax, mcapMin, volMin },
+      topN, filters: { rsiMax, mcapMin, volMin, fnoOnly },
     });
   }
   return NextResponse.json({
@@ -269,6 +272,6 @@ export async function GET(req: Request) {
     universeSize: 0, passedData: 0, passedWeak: 0, passedMc: 0, top10: [],
     runAt: new Date().toISOString(),
     elapsedMs: Date.now() - start, cached: false,
-    topN, filters: { rsiMax, mcapMin, volMin },
+    topN, filters: { rsiMax, mcapMin, volMin, fnoOnly },
   });
 }

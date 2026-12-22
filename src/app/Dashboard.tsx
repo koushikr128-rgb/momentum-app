@@ -92,6 +92,9 @@ type ShortsResponse = {
   passedData?: number;
   passedWeak?: number;
   passedMc?: number;
+  passedFno?: number;
+  fnoOnly?: boolean;
+  fnoWarning?: string;
   top10: ShortStock[];
   runAt: string;
   storeLast?: string;
@@ -302,6 +305,7 @@ export default function Home() {
 
   // ===== Breakdown / short-candidates screener state =====
   const [shorts, setShorts] = useState<ShortsResponse | null>(null);
+  const [shortsFnoOnly, setShortsFnoOnly] = useState(true); // F&O-only: only overnight-shortable names
   const [shortsSpark, setShortsSpark] = useState<Record<string, number[]>>({});
   const shortsRef = useRef<ShortsResponse | null>(null);
   const bgPollRef = useRef<ReturnType<typeof setTimeout> | null>(null); // in-flight background-refresh poll
@@ -680,7 +684,7 @@ export default function Home() {
   const runShorts = useCallback(async (silent = false) => {
     setRunning("shorts");
     try {
-      const qs = new URLSearchParams({ topN: "15", rsiMax: "50", mcapMin: "200", volMin: "20000" });
+      const qs = new URLSearchParams({ topN: "15", rsiMax: "50", mcapMin: "200", volMin: "20000", fnoOnly: shortsFnoOnly ? "1" : "0" });
       if (!silent) qs.set("sync", "1");
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), silent ? 60000 : 170000);
@@ -708,7 +712,7 @@ export default function Home() {
     } finally {
       setRunning(null);
     }
-  }, []);
+  }, [shortsFnoOnly]);
 
   // Auto-load the breakdown screen when the tab is first opened
   useEffect(() => {
@@ -2045,7 +2049,7 @@ export default function Home() {
           {/* ============================== Shorts (Breakdown) tab ============================== */}
           <TabsContent value="shorts" className="mt-0 focus-visible:outline-none">
             <ErrorBoundary label="Shorts panel">
-            <ShortsPanel shorts={shorts} runningShorts={running === "shorts"} regime={regime} onAnalyze={(sym) => { setTab("analyze"); runAnalyze(sym); }} onRunShorts={() => runShorts(false)} sparklines={shortsSpark} />
+            <ShortsPanel shorts={shorts} runningShorts={running === "shorts"} regime={regime} onAnalyze={(sym) => { setTab("analyze"); runAnalyze(sym); }} onRunShorts={() => runShorts(false)} sparklines={shortsSpark} fnoOnly={shortsFnoOnly} setFnoOnly={setShortsFnoOnly} />
             </ErrorBoundary>
           </TabsContent>
 
@@ -5960,13 +5964,15 @@ function ShortScoreBadge({ score }: { score: number }) {
 const fmtS = (n: number | null | undefined, d = 1) => (n == null || !isFinite(n) ? "—" : n.toFixed(d));
 const pctS = (n: number | null | undefined, d = 1) => (n == null || !isFinite(n) ? "—" : `${n > 0 ? "+" : ""}${n.toFixed(d)}%`);
 
-function ShortsPanel({ shorts, runningShorts, regime, onAnalyze, onRunShorts, sparklines }: {
+function ShortsPanel({ shorts, runningShorts, regime, onAnalyze, onRunShorts, sparklines, fnoOnly, setFnoOnly }: {
   shorts: ShortsResponse | null;
   runningShorts: boolean;
   regime: RegimeState | null;
   onAnalyze: (symbol: string) => void;
   onRunShorts: () => void;
   sparklines: Record<string, number[]>;
+  fnoOnly: boolean;
+  setFnoOnly: (v: boolean) => void;
 }) {
   const [expanded, setExpanded] = useState<string | null>(null);
   const rows = shorts?.top10 ?? [];
@@ -5995,6 +6001,15 @@ function ShortsPanel({ shorts, runningShorts, regime, onAnalyze, onRunShorts, sp
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
+              <button
+                onClick={() => setFnoOnly(!fnoOnly)}
+                className={`px-2 py-1 rounded-md text-[10px] font-medium border transition-colors ${
+                  fnoOnly ? "bg-red-600 text-white border-red-600" : "text-muted-foreground hover:bg-muted border-border"
+                }`}
+                title="Only stocks with live single-stock futures — the names that can be shorted overnight"
+              >
+                F&amp;O only
+              </button>
               {runAt && (
                 <span className="text-[10px] text-muted-foreground hidden sm:inline">
                   {runAt}{shorts?.cached ? " · cached" : ""}{shorts?.refreshing ? " · refreshing…" : ""}
@@ -6016,8 +6031,17 @@ function ShortsPanel({ shorts, runningShorts, regime, onAnalyze, onRunShorts, sp
           <div className="text-[11px] text-muted-foreground flex items-start gap-1.5">
             <Info className="w-3 h-3 mt-0.5 shrink-0" />
             <span>
-              NSE cash shorts are <b>intraday-only</b> — overnight short exposure needs <b>F&amp;O</b> (or SLB).
-              The F&amp;O column flags candidates from NSE&apos;s lot-size file when reachable; verify tradability before holding a short overnight.
+              {fnoOnly ? (
+                <>
+                  <b>F&amp;O-only mode</b>: every candidate has live single-stock futures on NSE — shortable overnight via futures (or options).
+                  Cash-market shorts remain intraday-only.
+                </>
+              ) : (
+                <>
+                  NSE cash shorts are <b>intraday-only</b> — overnight short exposure needs <b>F&amp;O</b> (or SLB).
+                  The F&amp;O column flags candidates from NSE&apos;s contract file when reachable; verify tradability before holding a short overnight.
+                </>
+              )}
               {shorts?.storeLast ? ` Data through ${shorts.storeLast}${shorts.refreshing ? ", live overlay in progress" : ""}.` : ""}
             </span>
           </div>
@@ -6031,9 +6055,14 @@ function ShortsPanel({ shorts, runningShorts, regime, onAnalyze, onRunShorts, sp
               <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />{shorts.warning}
             </div>
           )}
+          {shorts?.fnoWarning && !shorts?.error && (
+            <div className="flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />{shorts.fnoWarning}
+            </div>
+          )}
           {rows.length > 0 && (
             <div className="text-[10px] text-muted-foreground">
-              Universe {shorts?.universeSize ?? "—"} → weak (RSI ≤ 50 + liquidity) {shorts?.passedWeak ?? "—"} → ranked top {rows.length}
+              Universe {shorts?.universeSize ?? "—"} → weak (RSI ≤ 50 + liquidity) {shorts?.passedWeak ?? "—"}{shorts?.passedFno != null ? ` → F&O ${shorts.passedFno}` : ""} → ranked top {rows.length}
               {shorts?.elapsedMs ? ` · ${((shorts.elapsedMs) / 1000).toFixed(0)}s` : ""}
             </div>
           )}
