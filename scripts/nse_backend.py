@@ -41,7 +41,7 @@ import pandas as pd
 import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from yfinance_backend import compute_metrics, _compute_pullback_bridge, _lookup_csv, _fuzzy_match_csv  # identical math as the Yahoo backend
+from yfinance_backend import compute_metrics, compute_bear_metrics, _compute_pullback_bridge, _lookup_csv, _fuzzy_match_csv  # identical math as the Yahoo backend
 
 BASE = "/home/z/my-project"
 HISTORY_PATH = os.path.join(BASE, "data", "nse_history.csv.gz")
@@ -675,6 +675,127 @@ def cmd_analyze(symbol: str):
     print(json.dumps(result, default=str))
 
 
+def _fo_symbols() -> set:
+    """NSE F&O tradable symbols (official fo_mktlots.csv), cached 7 days in
+    data/fo_lots.json. Best-effort: an empty set just means the UI shows '—'.
+    Context: NSE cash shorts are intraday-only; overnight short exposure
+    requires F&O (or SLB), so candidates in this set are the ones that can
+    actually be held short overnight."""
+    cache_path = os.path.join(BASE, "data", "fo_lots.json")
+    try:
+        if os.path.exists(cache_path):
+            with open(cache_path) as f:
+                d = json.load(f)
+            if (pd.Timestamp.now() - pd.Timestamp(d["fetchedAt"])).days < 7:
+                return set(d.get("symbols", []))
+    except Exception:
+        pass
+    try:
+        url = "https://nsearchives.nseindia.com/content/fo/fo_mktlots.csv"
+        text = _http_get(url, timeout=10).decode("utf-8", "replace")
+        import csv as _csv, io
+        rows = list(_csv.DictReader(io.StringIO(text)))
+        syms = sorted({(r.get("SYMBOL") or "").strip().upper() for r in rows if r.get("SYMBOL")})
+        if syms:
+            with open(cache_path, "w") as f:
+                json.dump({"fetchedAt": pd.Timestamp.now().isoformat(), "symbols": syms}, f)
+            return set(syms)
+    except Exception as e:
+        print(f"[nse] F&O list fetch failed (best-effort): {e}", file=sys.stderr)
+    return set()
+
+
+def cmd_shorts(top_n: int = 15, filters: dict | None = None):
+    """Breakdown / short-candidates screen — the mirror of cmd_screen.
+    Pass 1: compute_bear_metrics over the whole universe from the LOCAL store,
+    rank by shortScore, keep the top slice. Pass 2: live LTP overlay on that
+    slice (market hours), recompute, re-rank."""
+    f = filters or {}
+    rsi_max = float(f.get("rsi_max", 50))
+    mcap_min_cr = float(f.get("mcap_min_cr", 200))
+    vol_min = float(f.get("vol_min", 20000))
+
+    hist = _load_history()
+    if hist.empty:
+        print(json.dumps({"error": "no NSE history — run: python3 scripts/nse_backend.py sync"}))
+        return
+
+    today_ts = pd.Timestamp.now(tz="Asia/Kolkata").normalize().tz_localize(None)
+    last_day = hist["date"].max()
+    need_live = last_day < today_ts
+
+    candles = {}
+    for sym, g in hist.groupby("symbol"):
+        g = g.sort_values("date")
+        candles[sym] = pd.DataFrame({
+            "Open": g["open"].to_numpy(),
+            "High": g["high"].to_numpy(),
+            "Low": g["low"].to_numpy(),
+            "Close": g["close"].to_numpy(),
+            "Volume": g["volume"].to_numpy(),
+        }, index=pd.DatetimeIndex(g["date"].to_numpy()))
+
+    lookup = _mcap_lookup()
+    universe = [s for s in lookup if s in candles]
+    fo = _fo_symbols()
+
+    # ---- Pass 1: bear metrics for the universe, rank by shortScore ----
+    rows = []
+    for sym in universe:
+        m = compute_bear_metrics(sym, candles[sym])
+        if m:
+            rows.append(m)
+    passed_weak = [m for m in rows if m["rsi14"] <= rsi_max and m["avgVolume30d"] >= vol_min]
+    ranked = []
+    for m in passed_weak:
+        c = lookup.get(m["symbol"])
+        if not c or c["marketCapCr"] < mcap_min_cr:
+            continue
+        ranked.append({**m, "longName": c["longName"], "sector": c["sector"],
+                       "industry": c["industry"], "marketCapCr": c["marketCapCr"],
+                       # None when the F&O list couldn't be fetched — the UI shows
+                       # "—" instead of a false "cash-only" claim
+                       "fno": (m["symbol"] in fo) if fo else None})
+    ranked.sort(key=lambda x: x.get("shortScore", 0), reverse=True)
+    out = ranked[:top_n]
+    for i, s in enumerate(out):
+        s["rank"] = i + 1
+
+    # ---- Pass 2: live overlay on the top slice only ----
+    if need_live and out:
+        live = _live_prices([s["symbol"] for s in out], budget_s=25)
+        if live:
+            recompute = []
+            for s in out:
+                sym = s["symbol"]
+                p = live.get(sym)
+                if not p:
+                    recompute.append(s)  # keep EOD row as-is
+                    continue
+                m2 = compute_bear_metrics(sym, _with_synthetic_today(candles[sym], p, today_ts))
+                if m2:
+                    recompute.append({**s, **m2})  # refresh live fields, keep enrichment
+                else:
+                    recompute.append(s)
+            recompute.sort(key=lambda x: x.get("shortScore", 0), reverse=True)
+            for i, s in enumerate(recompute):
+                s["rank"] = i + 1
+            out = recompute
+            print(f"[nse] live overlay (shorts): {sum(1 for s in out if s.get('lastDate') == str(today_ts)[:10])}/{len(out)} top-slice symbols", file=sys.stderr)
+
+    print(json.dumps({
+        "universeSize": len(universe),
+        "passedData": len(rows),
+        "passedWeak": len(passed_weak),
+        "passedMc": len(ranked),
+        "top10": out,
+        "runAt": pd.Timestamp.now(tz="UTC").isoformat(),
+        "storeLast": str(last_day)[:10],
+        "mode": "breakdown",
+        "backend": "nse",
+    }, default=str))
+
+
 def main():
     cmd = sys.argv[1] if len(sys.argv) > 1 else "screen"
     if cmd == "sync":
@@ -701,6 +822,16 @@ def main():
         cmd_nifty()
     elif cmd == "analyze":
         cmd_analyze(sys.argv[2] if len(sys.argv) > 2 else "")
+    elif cmd == "shorts":
+        # incremental freshen (usually 0-1 files) before screening — same as screen
+        try:
+            sync_history(max_days=10, verbose=False)
+        except Exception as e:
+            print(f"[nse] presync skipped: {e}", file=sys.stderr)
+        top_n = int(sys.argv[2]) if len(sys.argv) > 2 else 15
+        top_n = max(1, min(50, top_n))
+        filters = json.loads(sys.argv[3]) if len(sys.argv) > 3 else None
+        cmd_shorts(top_n, filters)
     else:
         print(json.dumps({"error": f"unknown command: {cmd}"}))
 

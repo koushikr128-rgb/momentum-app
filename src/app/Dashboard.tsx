@@ -47,6 +47,64 @@ type ScreenResponse = {
   refreshing?: boolean; // server is running a background scan — poll for fresh data
 };
 
+// Breakdown / short-candidates screener (mirror of the momentum screen)
+type ShortStock = {
+  rank?: number;
+  symbol: string;
+  longName?: string;
+  sector?: string;
+  industry?: string;
+  marketCapCr?: number;
+  fno?: boolean; // in the NSE F&O list → can be shorted overnight (else intraday only)
+  lastDate?: string;
+  currentPrice: number;
+  dma20: number;
+  dma50: number;
+  dma200: number;
+  rsi14: number;
+  avgVolume30d?: number;
+  ret1wPct?: number | null;
+  ret1mPct?: number | null;
+  ret3mPct?: number | null;
+  pctAbove20dma?: number;
+  pctAbove50dma?: number;
+  pctAbove200dma?: number;
+  pctAboveLow?: number | null;
+  distRatio10d?: number;
+  volMult?: number;
+  vsaTag?: string;
+  breakdownLevel?: number;
+  shortScore: number;
+  setupType: string;
+  setupGrade: string;
+  entryPrice: number;
+  addPrice?: number;
+  stopPrice: number;
+  target1: number;
+  target2: number;
+  riskReward: number;
+  annVolPct?: number | null;
+  sharpe?: number | null;
+};
+
+type ShortsResponse = {
+  universeSize?: number;
+  passedData?: number;
+  passedWeak?: number;
+  passedMc?: number;
+  top10: ShortStock[];
+  runAt: string;
+  storeLast?: string;
+  mode?: string;
+  elapsedMs?: number;
+  error?: string;
+  warning?: string;
+  stale?: boolean;
+  liveBlocked?: boolean;
+  cached?: boolean;
+  refreshing?: boolean;
+};
+
 type ScreenChange = {
   date: string;          // ISO timestamp when the change was detected
   added: Array<{ symbol: string; ret6mPct: number }>;
@@ -226,7 +284,7 @@ const AUTO_REFRESH_OPTIONS = [
 
 export default function Home() {
   const [tab, setTab] = useState("screen");
-  const [running, setRunning] = useState<"screen" | "stops" | null>(null);
+  const [running, setRunning] = useState<"screen" | "shorts" | "stops" | null>(null);
 
   // Hydration guard: false until the mount load effect has read localStorage
   // into state. All persistence (save) effects below check `if (!hydrated) return`
@@ -241,6 +299,11 @@ export default function Home() {
   const [heldStocks, setHeldStocks] = useState<HeldStock[]>([]);
   const heldStocksRef = useRef<HeldStock[]>([]);
   const screenRef = useRef<ScreenResponse | null>(null);
+
+  // ===== Breakdown / short-candidates screener state =====
+  const [shorts, setShorts] = useState<ShortsResponse | null>(null);
+  const [shortsSpark, setShortsSpark] = useState<Record<string, number[]>>({});
+  const shortsRef = useRef<ShortsResponse | null>(null);
   const bgPollRef = useRef<ReturnType<typeof setTimeout> | null>(null); // in-flight background-refresh poll
   const [alloc, setAlloc] = useState<AllocateResponse | null>(null);
   const [stops, setStops] = useState<StopsResponse | null>(null);
@@ -612,6 +675,64 @@ export default function Home() {
       clearInterval(keepFresh);
     };
   }, [runScreen, running]);
+
+  // ===== Breakdown / shorts screen — fetch + auto-refresh wiring =====
+  const runShorts = useCallback(async (silent = false) => {
+    setRunning("shorts");
+    try {
+      const qs = new URLSearchParams({ topN: "15", rsiMax: "50", mcapMin: "200", volMin: "20000" });
+      if (!silent) qs.set("sync", "1");
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), silent ? 60000 : 170000);
+      const res = await fetch(`/api/shorts?${qs}`, { cache: "no-store", signal: controller.signal });
+      clearTimeout(timeoutId);
+      if (!res.ok) throw new Error(`Breakdown screen failed (${res.status})`);
+      const data: ShortsResponse = await res.json();
+      shortsRef.current = data;
+      setShorts(data);
+      // sparklines for the shorts top slice (separate from the momentum screen's)
+      const syms = (data.top10 || []).slice(0, 15).map((s) => s.symbol).join(",");
+      if (syms) {
+        fetch(`/api/sparklines?symbols=${syms}`, { cache: "no-store" })
+          .then((r) => r.json())
+          .then((d) => { if (d.sparklines) setShortsSpark(d.sparklines); })
+          .catch(() => {});
+      }
+      if (!silent && !data.refreshing && !data.error) {
+        toast({ title: "Breakdown screen complete", description: `${data.top10?.length ?? 0} short candidates · ${((data.elapsedMs ?? 0) / 1000).toFixed(0)}s` });
+      }
+    } catch (e) {
+      if (!silent) {
+        toast({ title: "Breakdown screen failed", description: (e as Error).message.slice(0, 100), variant: "destructive" as const });
+      }
+    } finally {
+      setRunning(null);
+    }
+  }, []);
+
+  // Auto-load the breakdown screen when the tab is first opened
+  useEffect(() => {
+    if (tab === "shorts" && !shortsRef.current) runShorts(false);
+  }, [tab, runShorts]);
+
+  // Poll for the background shorts scan result (same pattern as the screen)
+  useEffect(() => {
+    if (tab !== "shorts" || !shorts?.refreshing) return;
+    const t = setTimeout(() => runShorts(true), 25000);
+    return () => clearTimeout(t);
+  }, [tab, shorts?.refreshing, shorts?.runAt, runShorts]);
+
+  // In-market silent refresh every 3 min while sitting on the shorts tab
+  useEffect(() => {
+    if (tab !== "shorts") return;
+    const id = setInterval(() => {
+      if (running === "shorts") return;
+      const cur = shortsRef.current;
+      const ts = cur?.runAt ? new Date(cur.runAt).getTime() : 0;
+      if (ts && Date.now() - ts > 3 * 60 * 1000) runShorts(true);
+    }, 60000);
+    return () => clearInterval(id);
+  }, [tab, runShorts, running]);
 
   // ===== Publish screen results to GitHub (for Vercel live app) =====
   // ===== Watchlist — stocks you're tracking, persists in localStorage =====
@@ -1884,6 +2005,9 @@ export default function Home() {
               <TabsTrigger value="screen" className="gap-1 text-xs py-1.5 data-[state=active]:bg-primary/10 data-[state=active]:text-primary rounded-md">
                 <Target className="w-3.5 h-3.5" /> Screen
               </TabsTrigger>
+              <TabsTrigger value="shorts" className="gap-1 text-xs py-1.5 data-[state=active]:bg-red-500/10 data-[state=active]:text-red-600 rounded-md">
+                <TrendingDown className="w-3.5 h-3.5" /> Shorts
+              </TabsTrigger>
               <TabsTrigger value="alloc" className="gap-1 text-xs py-1.5 data-[state=active]:bg-primary/10 data-[state=active]:text-primary rounded-md">
                 <Wallet className="w-3.5 h-3.5" /> Allocation
               </TabsTrigger>
@@ -1915,6 +2039,13 @@ export default function Home() {
           <TabsContent value="screen" className="mt-0 focus-visible:outline-none">
             <ErrorBoundary label="Screen panel">
             <ScreenPanel screen={screen} running={running === "screen"} topN={topN} filters={filters} elapsedMs={elapsedMs} prevScreenSymbols={prevScreenSymbols} changeHistory={changeHistory} onClearHistory={() => setChangeHistory([])} regime={regime} onAnalyze={(sym) => { setTab("analyze"); runAnalyze(sym); }} rrOverride={rrOverride} setRrOverride={setRrOverride} screenMode={screenMode} screenHistory={screenHistory} historySearchSymbol={historySearchSymbol} setHistorySearchSymbol={setHistorySearchSymbol} sparklineData={sparklineData} watchlist={watchlist} addToWatchlist={addToWatchlist} removeFromWatchlist={removeFromWatchlist} isInWatchlist={isInWatchlist} onAnalyzeWatchlist={(sym) => { setTab("analyze"); runAnalyze(sym); }} telegramConfig={telegramConfig} setTelegramConfig={setTelegramConfig} sendTelegramAlert={sendTelegramAlert} stabilityData={stabilityData} positions={positions} openPosition={openPosition} closePosition={closePosition} partialClosePosition={partialClosePosition} isPositionOpen={isPositionOpen} positionPrices={positionPrices} refreshPositionPrices={refreshPositionPrices} positionPricesLoading={positionPricesLoading} closedTrades={closedTrades} deleteClosedTrade={deleteClosedTrade} clearClosedTrades={clearClosedTrades} manualOpenPosition={manualOpenPosition} updatePosition={updatePosition} />
+            </ErrorBoundary>
+          </TabsContent>
+
+          {/* ============================== Shorts (Breakdown) tab ============================== */}
+          <TabsContent value="shorts" className="mt-0 focus-visible:outline-none">
+            <ErrorBoundary label="Shorts panel">
+            <ShortsPanel shorts={shorts} runningShorts={running === "shorts"} regime={regime} onAnalyze={(sym) => { setTab("analyze"); runAnalyze(sym); }} onRunShorts={() => runShorts(false)} sparklines={shortsSpark} />
             </ErrorBoundary>
           </TabsContent>
 
@@ -5794,4 +5925,245 @@ function correlationColor(rho: number): string {
   if (rho >= -0.2) return "#bfdbfe"; // pale blue (negatives = hedge, good)
   if (rho >= -0.4) return "#60a5fa"; // blue
   return "#3b82f6"; // strong blue (great hedge)
+}
+
+// ============================== Shorts (Breakdown) panel ==============================
+// Mirror of the momentum screen: ranks stocks breaking DOWN — weak RSI, price
+// under the 20/50-DMA, distribution volume, fresh breakdowns below the 30-day
+// low — with a short trade plan (entry/add/stop/targets) per candidate.
+
+const SHORT_SETUP_NOTES: Record<string, string> = {
+  BREAKDOWN: "Closed below the prior 30-day low on expanding volume — fresh breakdown. Short at the break or on a retest of the broken level; invalid above it.",
+  REJECTION: "Bounced into the 20-DMA zone and failed — short near the DMA with a stop above the bounce high.",
+  DOWNTREND: "Bearish stack: price < 20-DMA < 50-DMA < 200-DMA. Established downtrend — short rallies into the 20-DMA.",
+  "52W_LOW": "At/near the 52-week low — momentum short but extended; bounce/squeeze risk, keep size small.",
+  GAP_DOWN: "Opened ≥2% below yesterday's close on heavy volume — event-driven weakness; only with a tight stop above today's high.",
+  WEAK: "Weak tape but no fresh trigger yet — watchlist until a level breaks.",
+};
+
+function ShortGradeBadge({ grade }: { grade: string }) {
+  const cls =
+    grade === "A+" ? "bg-red-700 text-white" :
+    grade === "A" ? "bg-red-600 text-white" :
+    grade === "B" ? "bg-amber-500 text-white" : "bg-muted text-muted-foreground";
+  return <span className={`inline-flex items-center rounded px-1.5 py-0.5 text-[10px] font-bold ${cls}`}>{grade}</span>;
+}
+
+function ShortScoreBadge({ score }: { score: number }) {
+  const cls =
+    score >= 85 ? "bg-red-600/10 text-red-600 border-red-300" :
+    score >= 70 ? "bg-orange-500/10 text-orange-600 border-orange-300" :
+    score >= 55 ? "bg-amber-500/10 text-amber-600 border-amber-300" : "bg-muted text-muted-foreground";
+  return <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold ${cls}`}>{Math.round(score)}</span>;
+}
+
+const fmtS = (n: number | null | undefined, d = 1) => (n == null || !isFinite(n) ? "—" : n.toFixed(d));
+const pctS = (n: number | null | undefined, d = 1) => (n == null || !isFinite(n) ? "—" : `${n > 0 ? "+" : ""}${n.toFixed(d)}%`);
+
+function ShortsPanel({ shorts, runningShorts, regime, onAnalyze, onRunShorts, sparklines }: {
+  shorts: ShortsResponse | null;
+  runningShorts: boolean;
+  regime: RegimeState | null;
+  onAnalyze: (symbol: string) => void;
+  onRunShorts: () => void;
+  sparklines: Record<string, number[]>;
+}) {
+  const [expanded, setExpanded] = useState<string | null>(null);
+  const rows = shorts?.top10 ?? [];
+  const regimeName = (regime?.regime || "").toUpperCase();
+  const sizeHint = regimeName.includes("BEAR")
+    ? { text: "BEAR regime — shorts favored: full size", tone: "text-red-600 dark:text-red-400" }
+    : regimeName.includes("CHOP")
+    ? { text: "CHOP regime — half size on shorts, take profits quickly", tone: "text-amber-600 dark:text-amber-400" }
+    : regimeName.includes("BULL")
+    ? { text: "BULL regime — counter-trend shorts only: quarter size, tight stops", tone: "text-emerald-600 dark:text-emerald-400" }
+    : null;
+  const runAt = shorts?.runAt ? new Date(shorts.runAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : null;
+
+  return (
+    <div className="space-y-3">
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <TrendingDown className="w-4 h-4 text-red-600 shrink-0" />
+              <div className="min-w-0">
+                <CardTitle className="text-sm">Breakdown / Short Candidates</CardTitle>
+                <CardDescription className="text-xs">
+                  Mirror of the momentum model — RSI ≤ 50, price under the 20/50-DMA, distribution volume, fresh breakdowns below the 30-day low
+                </CardDescription>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {runAt && (
+                <span className="text-[10px] text-muted-foreground hidden sm:inline">
+                  {runAt}{shorts?.cached ? " · cached" : ""}{shorts?.refreshing ? " · refreshing…" : ""}
+                </span>
+              )}
+              <Button onClick={onRunShorts} disabled={runningShorts} size="sm" className="h-7 px-2.5 text-[11px]">
+                <RefreshCw className={`w-3 h-3 mr-1 ${runningShorts ? "animate-spin" : ""}`} />
+                {runningShorts ? "Running…" : "Run Breakdown"}
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="pt-0 space-y-2">
+          {sizeHint && (
+            <div className={`text-[11px] font-medium ${sizeHint.tone}`}>
+              <Gauge className="w-3 h-3 inline mr-1 -mt-0.5" />{sizeHint.text}
+            </div>
+          )}
+          <div className="text-[11px] text-muted-foreground flex items-start gap-1.5">
+            <Info className="w-3 h-3 mt-0.5 shrink-0" />
+            <span>
+              NSE cash shorts are <b>intraday-only</b> — overnight short exposure needs <b>F&amp;O</b> (or SLB).
+              The F&amp;O column flags candidates from NSE&apos;s lot-size file when reachable; verify tradability before holding a short overnight.
+              {shorts?.storeLast ? ` Data through ${shorts.storeLast}${shorts.refreshing ? ", live overlay in progress" : ""}.` : ""}
+            </span>
+          </div>
+          {shorts?.error && (
+            <div className="flex items-start gap-1.5 rounded-md border border-red-200 bg-red-50 dark:bg-red-950/30 px-2.5 py-1.5 text-[11px] text-red-700 dark:text-red-300">
+              <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />{shorts.error}
+            </div>
+          )}
+          {shorts?.warning && !shorts?.error && (
+            <div className="flex items-start gap-1.5 rounded-md border border-amber-200 bg-amber-50 dark:bg-amber-950/30 px-2.5 py-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+              <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />{shorts.warning}
+            </div>
+          )}
+          {rows.length > 0 && (
+            <div className="text-[10px] text-muted-foreground">
+              Universe {shorts?.universeSize ?? "—"} → weak (RSI ≤ 50 + liquidity) {shorts?.passedWeak ?? "—"} → ranked top {rows.length}
+              {shorts?.elapsedMs ? ` · ${((shorts.elapsedMs) / 1000).toFixed(0)}s` : ""}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {rows.length === 0 ? (
+        <Card>
+          <CardContent className="py-10 text-center text-sm text-muted-foreground">
+            {runningShorts ? (
+              <div className="flex flex-col items-center gap-2">
+                <Skeleton className="h-4 w-40" /><Skeleton className="h-4 w-64" /><Skeleton className="h-4 w-52" />
+                <span className="text-xs mt-1">Scanning 750 stocks for breakdown setups…</span>
+              </div>
+            ) : (
+              <span>No shorts data yet — click <b>Run Breakdown</b> to scan.</span>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <Card>
+          <CardContent className="p-0">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="text-[11px]">
+                    <TableHead className="w-8 pl-3">#</TableHead>
+                    <TableHead>Stock</TableHead>
+                    <TableHead className="text-right">LTP</TableHead>
+                    <TableHead className="text-right hidden md:table-cell">1W</TableHead>
+                    <TableHead className="text-right">1M</TableHead>
+                    <TableHead className="text-right">RSI</TableHead>
+                    <TableHead className="text-right hidden sm:table-cell">vs 20D</TableHead>
+                    <TableHead className="text-right hidden sm:table-cell">vs 50D</TableHead>
+                    <TableHead className="text-right hidden lg:table-cell">Dist 10d</TableHead>
+                    <TableHead>Setup</TableHead>
+                    <TableHead className="text-center">Grade</TableHead>
+                    <TableHead className="text-center">Score</TableHead>
+                    <TableHead className="hidden lg:table-cell">F&amp;O</TableHead>
+                    <TableHead className="w-24 pr-3 text-right"></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows.map((s) => {
+                    const isOpen = expanded === s.symbol;
+                    return (
+                      <Fragment key={s.symbol}>
+                        <TableRow
+                          className={`cursor-pointer text-xs ${isOpen ? "bg-red-500/5" : ""}`}
+                          onClick={() => setExpanded(isOpen ? null : s.symbol)}
+                        >
+                          <TableCell className="pl-3 font-medium text-muted-foreground">{s.rank ?? "—"}</TableCell>
+                          <TableCell>
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Sparkline prices={sparklines?.[s.symbol] || []} width={44} height={16} />
+                              <div className="min-w-0">
+                                <div className="font-medium truncate">{s.symbol}</div>
+                                <div className="text-[10px] text-muted-foreground truncate max-w-[140px]">
+                                  {s.longName || s.sector || "—"}
+                                </div>
+                              </div>
+                            </div>
+                          </TableCell>
+                          <TableCell className="text-right font-medium">₹{fmtS(s.currentPrice, s.currentPrice >= 1000 ? 0 : 1)}</TableCell>
+                          <TableCell className={`text-right hidden md:table-cell ${(s.ret1wPct ?? 0) < 0 ? "text-red-600" : "text-emerald-600"}`}>{pctS(s.ret1wPct)}</TableCell>
+                          <TableCell className={`text-right ${(s.ret1mPct ?? 0) < 0 ? "text-red-600" : "text-emerald-600"}`}>{pctS(s.ret1mPct)}</TableCell>
+                          <TableCell className={`text-right ${s.rsi14 < 30 ? "text-red-600 font-medium" : ""}`}>{fmtS(s.rsi14)}</TableCell>
+                          <TableCell className="text-right hidden sm:table-cell">{pctS(s.pctAbove20dma)}</TableCell>
+                          <TableCell className="text-right hidden sm:table-cell">{pctS(s.pctAbove50dma)}</TableCell>
+                          <TableCell className={`text-right hidden lg:table-cell ${(s.distRatio10d ?? 1) >= 1.3 ? "text-red-600 font-medium" : "text-muted-foreground"}`}>
+                            {fmtS(s.distRatio10d, 2)}×
+                          </TableCell>
+                          <TableCell>
+                            <span className="inline-flex items-center rounded bg-red-600/10 px-1.5 py-0.5 text-[10px] font-semibold text-red-600 border border-red-300/50">
+                              {s.setupType}
+                            </span>
+                          </TableCell>
+                          <TableCell className="text-center"><ShortGradeBadge grade={s.setupGrade} /></TableCell>
+                          <TableCell className="text-center"><ShortScoreBadge score={s.shortScore} /></TableCell>
+                          <TableCell className="hidden lg:table-cell">
+                            {s.fno === true ? (
+                              <Badge variant="outline" className="h-5 px-1.5 text-[10px]">F&amp;O</Badge>
+                            ) : s.fno === false ? (
+                              <span className="text-[10px] text-muted-foreground">cash</span>
+                            ) : (
+                              <span className="text-[10px] text-muted-foreground">—</span>
+                            )}
+                          </TableCell>
+                          <TableCell className="pr-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                            <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[10px]" onClick={() => onAnalyze(s.symbol)}>
+                              <Search className="w-3 h-3" />
+                            </Button>
+                            <Button variant="ghost" size="sm" className="h-6 px-1.5 text-[10px]" onClick={() => setExpanded(isOpen ? null : s.symbol)}>
+                              {isOpen ? <ArrowUp className="w-3 h-3" /> : <ArrowDown className="w-3 h-3" />}
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                        {isOpen && (
+                          <TableRow className="bg-red-500/5 hover:bg-red-500/5">
+                            <TableCell colSpan={14} className="px-4 py-3">
+                              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+                                <div><div className="text-[10px] text-muted-foreground">Entry (short)</div><div className="font-semibold">₹{fmtS(s.entryPrice, 2)}</div></div>
+                                <div><div className="text-[10px] text-muted-foreground">Add on rejection at 20-DMA</div><div className="font-semibold">₹{fmtS(s.addPrice, 2)}</div></div>
+                                <div><div className="text-[10px] text-muted-foreground">Stop (above)</div><div className="font-semibold text-red-600">₹{fmtS(s.stopPrice, 2)}</div></div>
+                                <div><div className="text-[10px] text-muted-foreground">Target 1</div><div className="font-semibold text-emerald-600">₹{fmtS(s.target1, 2)}</div></div>
+                                <div><div className="text-[10px] text-muted-foreground">Target 2</div><div className="font-semibold text-emerald-600">₹{fmtS(s.target2, 2)}</div></div>
+                                <div><div className="text-[10px] text-muted-foreground">Reward : Risk</div><div className="font-semibold">{fmtS(s.riskReward, 2)} : 1</div></div>
+                              </div>
+                              <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-3 text-[11px] text-muted-foreground">
+                                <div>vs 200-DMA: <span className="font-medium text-foreground">{pctS(s.pctAbove200dma)}</span></div>
+                                <div>Broken 30-day low: <span className="font-medium text-foreground">₹{fmtS(s.breakdownLevel, 1)}</span></div>
+                                <div>Today&apos;s vol vs 50d avg: <span className="font-medium text-foreground">{fmtS(s.volMult, 2)}×{s.vsaTag && s.vsaTag !== "NEUTRAL" ? ` (${s.vsaTag})` : ""}</span></div>
+                                <div>Off 52w low: <span className="font-medium text-foreground">{pctS(s.pctAboveLow)}</span></div>
+                              </div>
+                              <div className="mt-2 text-[11px] text-muted-foreground flex items-start gap-1.5">
+                                <Info className="w-3 h-3 mt-0.5 shrink-0" />
+                                {SHORT_SETUP_NOTES[s.setupType] || "—"}
+                              </div>
+                            </TableCell>
+                          </TableRow>
+                        )}
+                      </Fragment>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
+  );
 }

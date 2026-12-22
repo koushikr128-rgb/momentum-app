@@ -369,6 +369,245 @@ def compute_metrics(symbol, candles_df):
     }
 
 
+def compute_bear_metrics(symbol, candles_df):
+    """Bearish mirror of compute_metrics — same guards, same base indicator math,
+    inverted scoring: downtrend stack (price < 50 < 200-DMA), RSI weakness,
+    distribution volume, fresh breakdowns below the 30-day low. Produces a
+    shortScore (higher = better short candidate) and a short trade plan
+    (entry/add/stop/targets flipped: risk sits ABOVE entry)."""
+    if candles_df is None or len(candles_df) < 220:
+        return None
+    close = candles_df["Close"].squeeze().dropna()
+    volume = candles_df["Volume"].squeeze().dropna()
+    if len(close) < 220 or len(volume) < 30:
+        return None
+    current = float(close.iloc[-1])
+    if not np.isfinite(current) or current <= 0:
+        return None
+    dma50 = float(close.tail(50).mean())
+    dma200 = float(close.tail(200).mean())
+    dma20 = float(close.tail(20).mean())
+    delta = close.diff()
+    gain = delta.clip(lower=0.0)
+    loss = -delta.clip(upper=0.0)
+    avg_gain = gain.ewm(alpha=1.0/14, adjust=False).mean()
+    avg_loss = loss.ewm(alpha=1.0/14, adjust=False).mean().replace(0.0, np.nan)
+    rs = avg_gain / avg_loss
+    rsi = (100.0 - 100.0 / (1.0 + rs)).iloc[-1]
+    if not np.isfinite(rsi):
+        rsi = 50.0
+    rsi_val = float(rsi)
+    avg_vol = float(volume.tail(30).mean())
+
+    def ret(n):
+        if len(close) <= n:
+            return None
+        p = float(close.iloc[-1 - n])
+        return None if p <= 0 else (current / p - 1.0) * 100.0
+
+    r1 = max(-80, min(50, ret(21) or 0))
+    pct_above_20dma = (current / dma20 - 1) * 100 if dma20 > 0 else 0.0
+    pct_above_50dma = (current / dma50 - 1) * 100 if dma50 > 0 else 0.0
+    pct_above_200 = (current / dma200 - 1) * 100 if dma200 > 0 else 0.0
+
+    win = close.tail(252) if len(close) >= 252 else close
+    high = float(win.max())
+    low = float(win.min())
+
+    # volume context — identical to the long screen
+    last50_vols = volume.tail(50)
+    avg_vol_50 = float(last50_vols.mean()) if len(last50_vols) > 0 else 1.0
+    last_vol = float(volume.iloc[-1]) if len(volume) > 0 else 0.0
+    vol_mult = (last_vol / avg_vol_50) if avg_vol_50 > 0 else 1.0
+    last_open = float(candles_df["Open"].squeeze().iloc[-1]) if "Open" in candles_df.columns else current
+    is_up_day = current >= last_open
+    if vol_mult > 1.3 and is_up_day:
+        vsa_tag = "ACCUM"
+    elif vol_mult > 1.3 and not is_up_day:
+        vsa_tag = "DIST"
+    else:
+        vsa_tag = "NEUTRAL"
+
+    # distribution pressure: down-day volume vs up-day volume over the last 10
+    # sessions (index-aligned so the live synthetic candle can't skew it)
+    try:
+        v10 = volume.tail(10)
+        d10 = delta.reindex(v10.index)
+        dvol = float(v10[d10 < 0].sum())
+        uvol = float(v10[d10 > 0].sum())
+        dist_ratio = min(3.0, dvol / uvol) if uvol > 0 else (2.5 if dvol > 0 else 1.0)
+    except Exception:
+        dist_ratio = 1.0
+
+    if len(close) >= 21:
+        last20_high = float(close.iloc[-21:-1].max())
+        last20_low = float(close.iloc[-21:-1].min())
+    else:
+        last20_high = high
+        last20_low = low
+    prior30_low = float(close.iloc[-31:-1].min()) if len(close) >= 31 else last20_low
+    prev_close = float(close.iloc[-2]) if len(close) >= 2 else current
+    try:
+        recent_high = float(candles_df["High"].squeeze().dropna().iloc[-1])
+        bounce_high = float(candles_df["High"].squeeze().dropna().iloc[-5:].max())
+    except Exception:
+        recent_high = current
+        bounce_high = last20_high
+
+    # bearish structure flags
+    fresh_breakdown = current < prior30_low        # closed below the prior 30-day low
+    downtrend = current < dma50 and dma50 < dma200  # price under 50, 50 under 200
+    near_52w_low = (current / low - 1.0) * 100 <= 3.0
+    gap_down = last_open < prev_close * 0.98       # opened ≥2% under yesterday's close
+    rejection = bounce_high >= dma20 * 0.995 and current < dma20 and not is_up_day
+
+    if fresh_breakdown and vol_mult >= 1.1:
+        setup_type = "BREAKDOWN"
+    elif rejection:
+        setup_type = "REJECTION"
+    elif gap_down and vol_mult >= 1.2:
+        setup_type = "GAP_DOWN"
+    elif downtrend:
+        setup_type = "DOWNTREND"
+    elif near_52w_low:
+        setup_type = "52W_LOW"
+    else:
+        setup_type = "WEAK"
+
+    # ===== Short Signal Score (same weights as the momentum score) =====
+    if downtrend:
+        trend_score = max(0, min(100, 60 + (20 if current < dma20 else 0) + (20 if dma20 < dma50 else 10)))
+    elif current < dma50:
+        trend_score = max(0, min(100, 45 + (10 if current < dma20 else 0)))
+    else:
+        trend_score = 15
+
+    # RSI sweet spot 30–50; below 25 invites squeeze bounces (edge fades)
+    if 25 <= rsi_val <= 55:
+        mom_rsi = (55 - rsi_val) * 2.2
+    elif rsi_val < 25:
+        mom_rsi = max(0, 66 - (25 - rsi_val) * 3)
+    else:
+        mom_rsi = 0
+    mom_ret = max(0, min(100, -r1 * 2.2 + 25))
+    mom_score = max(0, min(100, 0.55 * mom_rsi + 0.45 * mom_ret))
+
+    vol_score = max(0, min(100, vol_mult * 30 + 20))
+    rs_score = min(100, max(0, -pct_above_200 * 2 + 30)) if pct_above_200 <= 0 else 20
+
+    # timing: fresh triggers are actionable; price deep under the 20-DMA is chase-prone
+    if fresh_breakdown and pct_above_20dma > -10:
+        timing_score = 85
+    elif fresh_breakdown:
+        timing_score = 55  # breakdown, but already deep under the 20-DMA — late chase
+    elif rejection:
+        timing_score = 80
+    elif pct_above_20dma > 12:
+        timing_score = 30
+    elif -4 <= pct_above_20dma <= 8:
+        timing_score = 90 - abs(pct_above_20dma - 1) * 2
+    else:
+        timing_score = 45
+
+    setup_quality = {
+        "BREAKDOWN": 95, "REJECTION": 88, "DOWNTREND": 70,
+        "GAP_DOWN": 60, "52W_LOW": 45, "WEAK": 25,
+    }
+    short_score = max(0, min(100, round(
+        0.35 * trend_score +
+        0.25 * mom_score +
+        0.15 * vol_score +
+        0.15 * rs_score +
+        0.10 * timing_score +
+        0.10 * setup_quality[setup_type]
+    )))
+
+    # ===== Short Trade Plan (risk sits ABOVE entry) =====
+    entry_price = current
+    add_price = dma20  # scale in when the bounce dies at the 20-DMA
+    if setup_type == "BREAKDOWN":
+        stop_price = max(prior30_low, dma20) * 1.01   # above the broken level / 20-DMA
+    elif setup_type == "REJECTION":
+        stop_price = bounce_high * 1.01               # above the failed bounce
+    elif setup_type == "GAP_DOWN":
+        stop_price = recent_high * 1.01               # above today's high
+    elif setup_type == "52W_LOW":
+        stop_price = dma50 * 1.02
+    else:
+        stop_price = dma20 * 1.02
+    if stop_price <= entry_price:
+        stop_price = entry_price * 1.02               # safety: short risk must sit above entry
+    stop_price = min(stop_price, entry_price * 1.08)  # practical cap: ≤8% risk per short
+
+    RR_PRESETS_SHORT = {
+        "BREAKDOWN": {"t1": 1.5, "t2": 3.0},
+        "REJECTION": {"t1": 1.5, "t2": 2.5},
+        "GAP_DOWN":  {"t1": 1.0, "t2": 2.0},
+        "DOWNTREND": {"t1": 1.5, "t2": 2.8},
+        "52W_LOW":   {"t1": 0.7, "t2": 1.5},
+        "WEAK":      {"t1": 1.5, "t2": 2.5},
+    }
+    rr_preset = RR_PRESETS_SHORT.get(setup_type, {"t1": 1.5, "t2": 2.5})
+    risk_per_share = stop_price - entry_price
+    target1 = entry_price - risk_per_share * rr_preset["t1"]
+    target2 = entry_price - risk_per_share * rr_preset["t2"]
+    risk_reward = max(0, min(10, (entry_price - target2) / risk_per_share)) if risk_per_share > 0 else 0.0
+
+    if short_score >= 92 and risk_reward >= 2.5:
+        setup_grade = "A+"
+    elif short_score >= 82 and risk_reward >= 2:
+        setup_grade = "A"
+    elif short_score >= 65:
+        setup_grade = "B"
+    else:
+        setup_grade = "C"
+
+    daily_ret = close.pct_change().dropna().tail(126)
+    if len(daily_ret) > 20:
+        vol_d = float(daily_ret.std(ddof=1))
+        ann_vol = vol_d * np.sqrt(252) * 100
+        mean_d = float(daily_ret.mean())
+        sharpe = (mean_d / vol_d) * np.sqrt(252) if vol_d > 0 else 0.0
+    else:
+        ann_vol = None
+        sharpe = None
+
+    return {
+        "symbol": symbol,
+        "lastDate": close.index[-1].strftime("%Y-%m-%d"),
+        "currentPrice": current,
+        "dma50": dma50,
+        "dma200": dma200,
+        "dma20": dma20,
+        "rsi14": rsi_val,
+        "avgVolume30d": avg_vol,
+        "ret1wPct": ret(5),
+        "ret1mPct": ret(21),
+        "ret3mPct": ret(63),
+        "annVolPct": ann_vol,
+        "sharpe": sharpe,
+        "high52w": high,
+        "low52w": low,
+        "pctAbove20dma": float(pct_above_20dma),
+        "pctAbove50dma": float(pct_above_50dma),
+        "pctAbove200dma": float(pct_above_200),
+        "pctAboveLow": (current / low - 1) * 100 if low > 0 else None,
+        "distRatio10d": float(dist_ratio),
+        "volMult": float(vol_mult),
+        "vsaTag": vsa_tag,
+        "breakdownLevel": float(prior30_low),
+        "shortScore": float(short_score),
+        "setupType": setup_type,
+        "setupGrade": setup_grade,
+        "entryPrice": entry_price,
+        "addPrice": add_price,
+        "stopPrice": stop_price,
+        "target1": target1,
+        "target2": target2,
+        "riskReward": float(risk_reward),
+    }
+
+
 def cmd_screen(top_n: int = 10, filters: dict | None = None):
     """Run screen with optional custom filter thresholds.
 
