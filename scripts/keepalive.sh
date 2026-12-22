@@ -94,4 +94,17 @@ else
   log "latest_screen.json fresh (${AGE_H}h old)"
 fi
 
+# 4. Ping the Render backend's /health — keeps the free instance warm so it
+#    doesn't spin down after 15 idle minutes and then blow the 5 s health
+#    check on cold start (the other recurring cause of Render's "health check
+#    timed out" alert emails), and leaves a reachability trail in this log.
+#    Disable with RENDER_PING_URL=off; override the URL via RENDER_PING_URL.
+PING_URL="${RENDER_PING_URL:-https://momentum-python-backend.onrender.com}"
+if [ "$PING_URL" = "off" ]; then
+  log "render ping disabled (RENDER_PING_URL=off)"
+else
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 "$PING_URL/health" 2>/dev/null || echo 000)
+  log "render ping: HTTP $code — $PING_URL/health"
+fi
+
 log "=== keepalive done ==="

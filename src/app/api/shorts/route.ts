@@ -158,9 +158,10 @@ export async function GET(req: Request) {
   const rsiMax = Number(url.searchParams.get("rsiMax") || "50");
   const mcapMin = Number(url.searchParams.get("mcapMin") || "200");
   const volMin = Number(url.searchParams.get("volMin") || "20000");
-  // F&O-only by default: keep just the stocks with live single-stock futures —
-  // the only cash names that can actually be shorted overnight (F&O/SLB).
-  const fnoOnly = url.searchParams.get("fnoOnly") !== "0";
+  // Default: track the full Nifty 750 total market. fnoOnly=1 restricts to the
+  // stocks with live single-stock futures — the only cash names that can be
+  // shorted overnight (F&O/SLB).
+  const fnoOnly = url.searchParams.get("fnoOnly") === "1";
 
   const cacheKey = `${rsiMax}-${mcapMin}-${volMin}-${fnoOnly ? 1 : 0}`;
   const cached = cache.get(cacheKey);
