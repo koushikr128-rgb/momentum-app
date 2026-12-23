@@ -118,3 +118,21 @@ Verification:
 - Sandbox preview: GET / HTTP 200; /api/regime live via the NSE store (regime CHOP, sizeMultiplier 0.5). No frontend changes.
 
 Side notes: venv gained flask==3.0.3 + flask-cors==4.0.1 (pinned, needed to run render_server locally); pylibs' vendored numpy is ABI-broken for every interpreter here (pre-existing — keepalive's repair step will reinstall it when the cron runs; the MCP fallback now covers that gap regardless). cmmkt (near-live) left out of the request paths on purpose — user accepts live overlay may fail; add cm_get_stock_quote as a refresh-prices fallback later if wanted.
+
+## Stage: Intraday ORB long/short signals — third strategy alongside Momentum + Shorts (2026-12-24)
+
+Goal: an intraday tab next to Momentum and Shorts running the classic Opening Range Breakout playbook (15-min opening range 9:15–9:30 IST, close-basis triggers, VWAP filter, OR-mid stop, 1.5R/2R targets, 14:30 entry cutoff, 15:15 square-off) over the 218-symbol F&O universe.
+
+New files:
+- src/lib/intraday.ts — pure ORB signal engine: per-session split, opening range, session VWAP, RVOL (today's OR-window volume vs the same window over prior sessions), and a bar-close state machine (waiting → armed → long/short → t1/t2/stopped; close beyond BOTH range sides before a clean trigger = invalid/chop; one trade per day, stopped trades report R = −1 because the strategy exits at the stop). groupSignals() sorts live/armed/chop for the panel.
+- src/app/api/intraday/route.ts — two-pass Yahoo 5m scan (same chart endpoint the regime route trusts): pass 1 = range=1d for all 218 F&O symbols (OR + VWAP + signal state, concurrency 8); pass 2 = range=5d for the top 48 by OR-window turnover (real RVOL baseline). ^NSEI session pulse, regime gate from data/regime_cache.json, market-hours TTL (3 min open / 30 min closed) + MIN_RESCAN_MS=30s even for sync runs, 100 s scan deadline (throttle → partial results + failed count, never a hang), stale/disk fallback via data/latest_intraday.json.
+- scripts/check_intraday.ts — 36 bun asserts: trigger math (buffer + VWAP), T1/T2 R levels, stopped = −1R, whipsaw via upper-wick VWAP-blocked break, entry cutoff, RVOL baselines, grouping.
+- scripts/visual_check_intraday.py — Playwright: real scan on the live dev server, asserts sections + NIFTY pulse + rules chips, screenshots at 1440/820/390, fails on any page-level horizontal overflow or pageerror.
+
+Dashboard.tsx: new Intraday tab (amber accent) + IntradayPanel — strategy chips, session/phase banner (market closed shows the last completed session played to its final states), CHOP/BEAR/BULL sizing gate, NIFTY pulse strip (OR band, VWAP, above/below OR badge), Long/Short signal cards (status badge, LTP, day %, R chip, entry/stop/T1/T2, VWAP side, RVOL, range quality, risk ₹/share), Armed watchlist table sorted by RVOL, chop-days footnote, disclaimer. Auto-loads on first open, 60 s silent refresh while open during market hours. TabsList switched from grid-cols-7 (8 triggers already wrapped/clipped) to flex-wrap — the new 9-tab bar fits desktop in one row and wraps cleanly on phones. Fixed a pre-existing page-header overflow (429 px at 820 px, present on the untouched Screen tab too): header button toolbar now wraps.
+
+Verification:
+- bun scripts/check_intraday.ts → 36/36 ok.
+- GET /api/intraday?sync=1 → HTTP 200, 218/218 symbols scanned in ~2.2 s: 74 long · 31 short · 97 stopped · 16 armed · 0 chop; session date 2026-12-23 (data's date, not wall clock); stopped R all exactly −1.
+- visual_check_intraday.py → OK: all sections render, 0 px overflow at 1440/820/390, no page errors; screenshots in /tmp/render/intraday_*.png.
+- eslint: no new issues (the 3 errors in scripts/generate_momentum_doc.js + 2 warnings are pre-existing, untouched by this stage).

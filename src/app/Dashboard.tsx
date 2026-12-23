@@ -28,6 +28,7 @@ import {
 
 import { ScreenedStock, AllocationStock, StopLossStock, StressScenario, SetupType, SetupGrade } from "@/lib/indicators";
 import type { RegimeState } from "@/lib/regime";
+import { groupSignals } from "@/lib/intraday";
 import { getAddPlan, type AddPlan } from "@/lib/add-plan";
 import { Sparkline } from "@/components/sparkline";
 
@@ -105,6 +106,50 @@ type ShortsResponse = {
   warning?: string;
   stale?: boolean;
   liveBlocked?: boolean;
+  cached?: boolean;
+  refreshing?: boolean;
+};
+
+// ===== Intraday ORB signals (mirror of src/lib/intraday.ts Signal) =====
+type IntradaySignal = {
+  symbol: string;
+  status: "waiting" | "armed" | "long" | "long_t1" | "long_t2" | "short" | "short_t1" | "short_t2" | "stopped" | "invalid";
+  direction: "long" | "short" | null;
+  orHigh: number | null;
+  orLow: number | null;
+  orMid: number | null;
+  orComplete: boolean;
+  rangeWidthPct: number | null;
+  rangeQuality: "tight" | "normal" | "wide" | null;
+  vwap: number | null;
+  vwapSide: "above" | "below" | null;
+  rvol: number | null;
+  orTurnover: number | null;
+  ltp: number;
+  prevClose: number | null;
+  dayChangePct: number | null;
+  triggerPrice: number | null;
+  triggerTime: string | null;
+  entryPrice: number | null;
+  stopPrice: number | null;
+  t1: number | null;
+  t2: number | null;
+  rMultiple: number | null;
+  distancePct: number | null;
+  lastBarTime: string | null;
+};
+
+type IntradayResponse = {
+  runAt: string;
+  source?: string;
+  session?: { date: string; istClock: string; phase: "open" | "closed" };
+  regime?: { regime: string | null; breadthPct: number | null };
+  nifty?: { orHigh: number | null; orLow: number | null; vwap: number | null; ltp: number; dayChangePct: number | null } | null;
+  signals: IntradaySignal[];
+  counts?: { scanned: number; withData: number; failed: number; longs: number; shorts: number; stopped: number; armed: number; invalid: number; waiting: number };
+  elapsedMs?: number;
+  error?: string;
+  stale?: boolean;
   cached?: boolean;
   refreshing?: boolean;
 };
@@ -288,7 +333,7 @@ const AUTO_REFRESH_OPTIONS = [
 
 export default function Home() {
   const [tab, setTab] = useState("screen");
-  const [running, setRunning] = useState<"screen" | "shorts" | "stops" | null>(null);
+  const [running, setRunning] = useState<"screen" | "shorts" | "intraday" | "stops" | null>(null);
 
   // Hydration guard: false until the mount load effect has read localStorage
   // into state. All persistence (save) effects below check `if (!hydrated) return`
@@ -310,6 +355,11 @@ export default function Home() {
   const [shortsSpark, setShortsSpark] = useState<Record<string, number[]>>({});
   const shortsRef = useRef<ShortsResponse | null>(null);
   const bgPollRef = useRef<ReturnType<typeof setTimeout> | null>(null); // in-flight background-refresh poll
+
+  // ===== Intraday ORB signals state =====
+  const [intraday, setIntraday] = useState<IntradayResponse | null>(null);
+  const intradayRef = useRef<IntradayResponse | null>(null);
+
   const [alloc, setAlloc] = useState<AllocateResponse | null>(null);
   const [stops, setStops] = useState<StopsResponse | null>(null);
   const [stress, setStress] = useState<StressResponse | null>(null);
@@ -738,6 +788,50 @@ export default function Home() {
     }, 60000);
     return () => clearInterval(id);
   }, [tab, runShorts, running]);
+
+  // ===== Intraday ORB signals — fetch + refresh wiring =====
+  const runIntraday = useCallback(async (silent = false) => {
+    setRunning("intraday");
+    try {
+      const qs = new URLSearchParams({ sync: silent ? "0" : "1" });
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), silent ? 60000 : 150000);
+      const res = await fetch(`/api/intraday?${qs}`, { cache: "no-store", signal: controller.signal });
+      clearTimeout(timeoutId);
+      if (!res.ok) throw new Error(`Intraday scan failed (${res.status})`);
+      const data: IntradayResponse = await res.json();
+      intradayRef.current = data;
+      setIntraday(data);
+      if (!silent && !data.error) {
+        const c = data.counts;
+        toast({ title: "Intraday scan complete", description: `${c?.longs ?? 0} long · ${c?.shorts ?? 0} short · ${c?.armed ?? 0} armed · ${c?.invalid ?? 0} chop · ${((data.elapsedMs ?? 0) / 1000).toFixed(0)}s` });
+      }
+    } catch (e) {
+      if (!silent) toast({ title: "Intraday scan failed", description: (e as Error).message.slice(0, 100), variant: "destructive" as const });
+    } finally {
+      setRunning(null);
+    }
+  }, []);
+
+  // Auto-load intraday signals when the tab is first opened
+  useEffect(() => {
+    if (tab === "intraday" && !intradayRef.current) runIntraday(false);
+  }, [tab, runIntraday]);
+
+  // In-market silent refresh every 60s while sitting on the intraday tab
+  useEffect(() => {
+    if (tab !== "intraday") return;
+    const id = setInterval(() => {
+      if (running === "intraday") return;
+      const cur = intradayRef.current;
+      const ts = cur?.runAt ? new Date(cur.runAt).getTime() : 0;
+      const w = new Date(Date.now() + (5 * 60 + 30) * 60 * 1000);
+      const mins = w.getUTCHours() * 60 + w.getUTCMinutes();
+      const open = w.getUTCDay() >= 1 && w.getUTCDay() <= 5 && mins >= 9 * 60 && mins < 16 * 60;
+      if (open && ts && Date.now() - ts > 60 * 1000) runIntraday(true);
+    }, 30000);
+    return () => clearInterval(id);
+  }, [tab, running, runIntraday]);
 
   // ===== Publish screen results to GitHub (for Vercel live app) =====
   // ===== Watchlist — stocks you're tracking, persists in localStorage =====
@@ -1707,7 +1801,7 @@ export default function Home() {
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
             <Badge variant="outline" className="pastel-positive text-[10px] px-1.5 py-0 h-5 font-medium hidden sm:inline-flex">
               <Activity className="w-2.5 h-2.5 mr-1" />
               {running === "screen" && !screen
@@ -2006,12 +2100,15 @@ export default function Home() {
       <nav className="hidden sm:block border-b border-border/60 bg-card/40 sticky top-[49px] z-10">
         <div className="max-w-7xl mx-auto px-3 sm:px-5">
           <Tabs value={tab} onValueChange={setTab} className="w-full">
-            <TabsList className="grid w-full grid-cols-7 h-9 bg-transparent p-0 rounded-none border-b-0">
+            <TabsList className="flex w-full flex-wrap h-auto bg-transparent p-0 rounded-none border-b-0 gap-x-1">
               <TabsTrigger value="screen" className="gap-1 text-xs py-1.5 data-[state=active]:bg-primary/10 data-[state=active]:text-primary rounded-md">
                 <Target className="w-3.5 h-3.5" /> Screen
               </TabsTrigger>
               <TabsTrigger value="shorts" className="gap-1 text-xs py-1.5 data-[state=active]:bg-red-500/10 data-[state=active]:text-red-600 rounded-md">
                 <TrendingDown className="w-3.5 h-3.5" /> Shorts
+              </TabsTrigger>
+              <TabsTrigger value="intraday" className="gap-1 text-xs py-1.5 data-[state=active]:bg-amber-500/10 data-[state=active]:text-amber-600 rounded-md">
+                <Timer className="w-3.5 h-3.5" /> Intraday
               </TabsTrigger>
               <TabsTrigger value="alloc" className="gap-1 text-xs py-1.5 data-[state=active]:bg-primary/10 data-[state=active]:text-primary rounded-md">
                 <Wallet className="w-3.5 h-3.5" /> Allocation
@@ -2051,6 +2148,13 @@ export default function Home() {
           <TabsContent value="shorts" className="mt-0 focus-visible:outline-none">
             <ErrorBoundary label="Shorts panel">
             <ShortsPanel shorts={shorts} runningShorts={running === "shorts"} regime={regime} onAnalyze={(sym) => { setTab("analyze"); runAnalyze(sym); }} onRunShorts={() => runShorts(false)} sparklines={shortsSpark} fnoOnly={shortsFnoOnly} setFnoOnly={setShortsFnoOnly} />
+            </ErrorBoundary>
+          </TabsContent>
+
+          {/* ============================== Intraday ORB tab ============================== */}
+          <TabsContent value="intraday" className="mt-0 focus-visible:outline-none">
+            <ErrorBoundary label="Intraday panel">
+            <IntradayPanel intraday={intraday} runningIntraday={running === "intraday"} regime={regime} onRunIntraday={() => runIntraday(false)} />
             </ErrorBoundary>
           </TabsContent>
 
@@ -6249,6 +6353,282 @@ function ShortsPanel({ shorts, runningShorts, regime, onAnalyze, onRunShorts, sp
             </div>
           </CardContent>
         </Card>
+      )}
+    </div>
+  );
+}
+
+// ============================== Intraday ORB panel ==============================
+
+const ID_F2 = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? "—" : n.toFixed(2));
+const ID_PCT = (n: number | null | undefined) => (n == null || !Number.isFinite(n) ? "—" : `${n >= 0 ? "+" : ""}${n.toFixed(2)}%`);
+const ID_RVOL = (n: number | null | undefined) => (n == null ? "—" : `×${n.toFixed(1)}`);
+
+function IntradayStatusBadge({ status }: { status: IntradaySignal["status"] }) {
+  const map: Record<IntradaySignal["status"], string> = {
+    waiting: "bg-muted text-muted-foreground",
+    armed: "bg-amber-500/15 text-amber-600 border border-amber-500/40",
+    long: "bg-emerald-600 text-white",
+    long_t1: "bg-emerald-600 text-white",
+    long_t2: "bg-emerald-700 text-white",
+    short: "bg-red-600 text-white",
+    short_t1: "bg-red-600 text-white",
+    short_t2: "bg-red-700 text-white",
+    stopped: "bg-slate-500 text-white",
+    invalid: "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
+  };
+  const label = status === "long_t1" ? "LONG · T1" : status === "long_t2" ? "LONG · T2" : status === "short_t1" ? "SHORT · T1" : status === "short_t2" ? "SHORT · T2" : status.toUpperCase();
+  return <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold whitespace-nowrap ${map[status]}`}>{label}</span>;
+}
+
+function IntradayPositionCard({ s }: { s: IntradaySignal }) {
+  const isLong = s.direction === "long";
+  const r = s.rMultiple;
+  return (
+    <div className="rounded-md border border-border px-2.5 py-2 space-y-1.5">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <span className="font-semibold text-xs truncate">{s.symbol}</span>
+          <IntradayStatusBadge status={s.status} />
+        </div>
+        {s.triggerTime && <span className="text-[9px] text-muted-foreground shrink-0">trig {s.triggerTime}</span>}
+      </div>
+      <div className="flex items-baseline justify-between gap-2">
+        <div className="flex items-baseline gap-1.5">
+          <span className="text-sm font-bold tabular-nums">₹{ID_F2(s.ltp)}</span>
+          <span className={`text-[10px] tabular-nums ${(s.dayChangePct ?? 0) >= 0 ? "text-emerald-600" : "text-red-600"}`}>{ID_PCT(s.dayChangePct)}</span>
+        </div>
+        {r != null && (
+          <span className={`text-[10px] font-bold tabular-nums px-1.5 py-0.5 rounded ${r >= 0 ? "bg-emerald-500/10 text-emerald-600" : "bg-red-500/10 text-red-600"}`}>
+            {r >= 0 ? "+" : ""}{r.toFixed(2)}R
+          </span>
+        )}
+      </div>
+      <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px] tabular-nums">
+        <div className="flex justify-between"><span className="text-muted-foreground">Entry</span><span className="font-medium">₹{ID_F2(s.entryPrice)}</span></div>
+        <div className="flex justify-between"><span className="text-muted-foreground">Stop</span><span className="font-medium text-red-600">₹{ID_F2(s.stopPrice)}</span></div>
+        <div className="flex justify-between"><span className="text-muted-foreground">T1 (1.5R)</span><span className="font-medium text-emerald-600">₹{ID_F2(s.t1)}</span></div>
+        <div className="flex justify-between"><span className="text-muted-foreground">T2 (2R)</span><span className="font-medium text-emerald-700">₹{ID_F2(s.t2)}</span></div>
+      </div>
+      <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[9px] text-muted-foreground">
+        <span>VWAP {s.vwapSide ?? "—"}</span>
+        <span>·</span>
+        <span>RVOL {ID_RVOL(s.rvol)}</span>
+        <span>·</span>
+        <span>OR {s.rangeWidthPct != null ? `${s.rangeWidthPct.toFixed(2)}%` : "—"} {s.rangeQuality ?? ""}</span>
+        {s.status === "stopped" && <span className="text-slate-500">· exited at stop</span>}
+        {isLong && s.stopPrice != null && s.entryPrice != null && <span>· risk ₹{ID_F2(s.entryPrice - s.stopPrice)}/sh</span>}
+        {!isLong && s.stopPrice != null && s.entryPrice != null && <span>· risk ₹{ID_F2(s.stopPrice - s.entryPrice)}/sh</span>}
+      </div>
+    </div>
+  );
+}
+
+function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
+  intraday: IntradayResponse | null;
+  runningIntraday: boolean;
+  regime: RegimeState | null;
+  onRunIntraday: () => void;
+}) {
+  const groups = useMemo(() => groupSignals(intraday?.signals ?? []), [intraday]);
+  const longs = groups.live.filter((s: IntradaySignal) => s.direction === "long");
+  const shortsLive = groups.live.filter((s: IntradaySignal) => s.direction === "short");
+  const armed = groups.armed.slice(0, 14) as IntradaySignal[];
+  const invalid = groups.invalid as IntradaySignal[];
+
+  const regimeName = ((regime?.regime || intraday?.regime?.regime || "") as string).toUpperCase();
+  const gate = regimeName.includes("BEAR")
+    ? { text: "BEAR regime — favor shorts below VWAP; longs only on strong RVOL, half size", tone: "text-red-600 dark:text-red-400" }
+    : regimeName.includes("CHOP")
+    ? { text: "CHOP regime — half size, book T1 quickly, skip wide ranges", tone: "text-amber-600 dark:text-amber-400" }
+    : regimeName.includes("BULL") || regimeName.includes("RISK-ON")
+    ? { text: "BULL regime — favor longs above VWAP; shorts quarter size, tight stops", tone: "text-emerald-600 dark:text-emerald-400" }
+    : null;
+
+  const runAt = intraday?.runAt ? new Date(intraday.runAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : null;
+  const phase = intraday?.session?.phase;
+  const nifty = intraday?.nifty;
+
+  return (
+    <div className="space-y-3">
+      <Card>
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Timer className="w-4 h-4 text-amber-600 shrink-0" />
+              <div className="min-w-0">
+                <CardTitle className="text-sm">Intraday ORB — Long &amp; Short Signals</CardTitle>
+                <CardDescription className="text-xs">
+                  Opening Range Breakout on the F&amp;O universe — 5-minute closes, VWAP-filtered, machine-checked levels
+                </CardDescription>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              {intraday?.session && (
+                <span className={`px-2 py-0.5 rounded text-[10px] font-medium ${phase === "open" ? "bg-emerald-500/10 text-emerald-600" : "bg-muted text-muted-foreground"}`}>
+                  {phase === "open" ? "Market open" : "Market closed"}
+                </span>
+              )}
+              {runAt && (
+                <span className="text-[10px] text-muted-foreground hidden sm:inline">
+                  {runAt}{intraday?.cached ? " · cached" : ""}{intraday?.stale ? " · stale" : ""}{intraday?.refreshing ? " · refreshing…" : ""}
+                </span>
+              )}
+              <Button onClick={onRunIntraday} disabled={runningIntraday} size="sm" className="h-7 px-2.5 text-[11px]">
+                <RefreshCw className={`w-3 h-3 mr-1 ${runningIntraday ? "animate-spin" : ""}`} />
+                {runningIntraday ? "Scanning…" : "Scan now"}
+              </Button>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="pt-0 space-y-2">
+          <div className="flex flex-wrap gap-1.5 text-[9px] font-medium text-muted-foreground">
+            {["OR 9:15–9:30 IST", "LONG: 5m close > OR-high +0.05% & > VWAP", "SHORT: 5m close < OR-low & < VWAP", "Stop = OR midpoint", "T1 1.5R · T2 2R", "No fresh entries after 14:30", "Square-off 15:15"].map((chip) => (
+              <span key={chip} className="px-1.5 py-0.5 rounded border border-border bg-muted/40">{chip}</span>
+            ))}
+          </div>
+          {gate && (
+            <div className={`text-[11px] font-medium ${gate.tone}`}>
+              <Gauge className="w-3 h-3 inline mr-1 -mt-0.5" />{gate.text}
+            </div>
+          )}
+          {phase === "closed" && intraday?.session?.date && (
+            <div className="text-[11px] text-muted-foreground flex items-start gap-1.5">
+              <Clock className="w-3 h-3 mt-0.5 shrink-0" />
+              <span>Market closed — showing session <b>{intraday.session.date}</b> played out to its final states. Levels refresh live from 9:15 IST on the next trading day.</span>
+            </div>
+          )}
+          {nifty && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border px-2.5 py-1.5 text-[11px]">
+              <span className="font-semibold">NIFTY 50</span>
+              <span className="tabular-nums font-bold">₹{ID_F2(nifty.ltp)}</span>
+              <span className={`tabular-nums ${(nifty.dayChangePct ?? 0) >= 0 ? "text-emerald-600" : "text-red-600"}`}>{ID_PCT(nifty.dayChangePct)}</span>
+              <span className="text-muted-foreground tabular-nums">OR ₹{ID_F2(nifty.orLow)} – ₹{ID_F2(nifty.orHigh)}</span>
+              {nifty.vwap != null && <span className="text-muted-foreground tabular-nums">VWAP ₹{ID_F2(nifty.vwap)}</span>}
+              {nifty.orLow != null && nifty.ltp > nifty.orHigh && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-600 text-white">ABOVE OR</span>}
+              {nifty.orHigh != null && nifty.ltp < nifty.orLow && <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-red-600 text-white">BELOW OR</span>}
+            </div>
+          )}
+          {intraday?.error && (
+            <div className="flex items-start gap-1.5 rounded-md border border-red-200 bg-red-50 dark:bg-red-950/30 px-2.5 py-1.5 text-[11px] text-red-700 dark:text-red-300">
+              <AlertTriangle className="w-3 h-3 mt-0.5 shrink-0" />{intraday.error}
+            </div>
+          )}
+          {intraday?.counts && (
+            <div className="text-[10px] text-muted-foreground">
+              {intraday.counts.withData}/{intraday.counts.scanned} F&amp;O symbols · {intraday.counts.longs} long · {intraday.counts.shorts} short · {intraday.counts.stopped} stopped · {intraday.counts.armed} armed · {intraday.counts.invalid} chop{intraday.counts.failed ? ` · ${intraday.counts.failed} fetch failed` : ""}
+              {intraday.elapsedMs != null ? ` · ${(intraday.elapsedMs / 1000).toFixed(1)}s scan` : ""}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {!intraday && !runningIntraday && (
+        <Card>
+          <CardContent className="py-8 text-center text-xs text-muted-foreground">
+            No intraday scan yet — run one to see ORB long/short triggers across the F&amp;O universe.
+          </CardContent>
+        </Card>
+      )}
+
+      {longs.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs flex items-center gap-1.5">
+              <ArrowUp className="w-3.5 h-3.5 text-emerald-600" /> Long signals
+              <span className="text-muted-foreground font-normal">
+                ({longs.filter((s) => s.status !== "stopped").length} live{longs.some((s) => s.status === "stopped") ? ` · ${longs.filter((s) => s.status === "stopped").length} stopped out` : ""})
+              </span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {longs.slice(0, 9).map((s: IntradaySignal) => <IntradayPositionCard key={s.symbol} s={s} />)}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {shortsLive.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs flex items-center gap-1.5">
+              <ArrowDown className="w-3.5 h-3.5 text-red-600" /> Short signals
+              <span className="text-muted-foreground font-normal">
+                ({shortsLive.filter((s) => s.status !== "stopped").length} live{shortsLive.some((s) => s.status === "stopped") ? ` · ${shortsLive.filter((s) => s.status === "stopped").length} stopped out` : ""})
+              </span>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {shortsLive.slice(0, 9).map((s: IntradaySignal) => <IntradayPositionCard key={s.symbol} s={s} />)}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {armed.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs flex items-center gap-1.5">
+              <Gauge className="w-3.5 h-3.5 text-amber-600" /> Armed — waiting for a trigger
+              <span className="text-muted-foreground font-normal">({groups.armed.length})</span>
+            </CardTitle>
+            <CardDescription className="text-[10px]">Sorted by relative volume at the open — the first 5m close beyond the band (+0.05%) on the VWAP side is the trigger</CardDescription>
+          </CardHeader>
+          <CardContent className="pt-0">
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="h-7 text-[10px]">Symbol</TableHead>
+                    <TableHead className="h-7 text-[10px] text-right">LTP</TableHead>
+                    <TableHead className="h-7 text-[10px] text-right">Day %</TableHead>
+                    <TableHead className="h-7 text-[10px] text-right">OR band</TableHead>
+                    <TableHead className="h-7 text-[10px] text-right">Dist to trigger</TableHead>
+                    <TableHead className="h-7 text-[10px] text-right">RVOL</TableHead>
+                    <TableHead className="h-7 text-[10px]">Range</TableHead>
+                    <TableHead className="h-7 text-[10px]">VWAP</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {armed.map((s) => (
+                    <TableRow key={s.symbol}>
+                      <TableCell className="py-1 text-xs font-semibold">{s.symbol}</TableCell>
+                      <TableCell className="py-1 text-xs text-right tabular-nums">₹{ID_F2(s.ltp)}</TableCell>
+                      <TableCell className={`py-1 text-xs text-right tabular-nums ${(s.dayChangePct ?? 0) >= 0 ? "text-emerald-600" : "text-red-600"}`}>{ID_PCT(s.dayChangePct)}</TableCell>
+                      <TableCell className="py-1 text-xs text-right tabular-nums text-muted-foreground">{ID_F2(s.orLow)} – {ID_F2(s.orHigh)}</TableCell>
+                      <TableCell className="py-1 text-xs text-right tabular-nums font-medium">{s.distancePct != null ? `${s.distancePct.toFixed(2)}%` : "—"}</TableCell>
+                      <TableCell className="py-1 text-xs text-right tabular-nums">{ID_RVOL(s.rvol)}</TableCell>
+                      <TableCell className="py-1 text-xs">{s.rangeQuality ?? "—"}{s.rangeWidthPct != null ? ` ${s.rangeWidthPct.toFixed(2)}%` : ""}</TableCell>
+                      <TableCell className="py-1 text-xs">{s.vwapSide ?? "—"}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {invalid.length > 0 && (
+        <Card>
+          <CardContent className="py-2.5 text-[10px] text-muted-foreground">
+            <b>{invalid.length} chop days skipped</b> — price closed beyond both sides of the opening range before a clean trigger:
+            {" "}{invalid.slice(0, 12).map((s) => s.symbol).join(", ")}{invalid.length > 12 ? "…" : ""}. No trade is the correct trade there.
+          </CardContent>
+        </Card>
+      )}
+
+      {intraday && (
+        <div className="text-[10px] text-muted-foreground flex items-start gap-1.5">
+          <Info className="w-3 h-3 mt-0.5 shrink-0" />
+          <span>
+            Mechanical ORB levels from 5-minute closes (≤5 min old while the market is open) — defaults, not advice.
+            Signals replay each bar close: a level shown &quot;armed&quot; can trigger on the next close. Cash-market shorts are
+            intraday-only; square off everything by 15:15 IST.
+          </span>
+        </div>
       )}
     </div>
   );
