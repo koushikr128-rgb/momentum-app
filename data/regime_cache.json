@@ -2,21 +2,21 @@
   "state": {
     "regime": "CHOP",
     "sizeMultiplier": 0.5,
-    "niftyClose": 25458.4,
-    "niftyChangePct": -0.40743500967983515,
+    "niftyClose": 25526,
+    "niftyChangePct": -0.14298565727176582,
     "niftyAbove50dma": true,
     "niftyAbove200dma": true,
-    "nifty50dma": 24627.7388984375,
-    "nifty200dma": 24012.888464843752,
+    "nifty50dma": 24629.0908984375,
+    "nifty200dma": 24013.22646484375,
     "breadthPct": 36.645161290322584,
     "breadthAdvancing": 1136,
     "breadthTotal": 3100,
-    "volatilityPct": 13.870829486594,
+    "volatilityPct": 13.814414057350938,
     "description": "NIFTY range-bound with mixed signals — selective deployment",
     "recommendation": "50% capital. Only A-grade setups. Avoid extended names.",
     "flippedSessionsAgo": 0,
     "previousRegime": null,
-    "asOf": "2026-12-23T09:56:44.419Z",
+    "asOf": "2026-12-23T18:06:48.234Z",
     "dataSource": "nse",
     "status": "live",
     "sources": {
@@ -49,5 +49,5 @@
       }
     }
   },
-  "at": 1798019804419
+  "at": 1798049208234
 }
