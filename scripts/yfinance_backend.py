@@ -6,7 +6,7 @@ Usage:
   python3 yfinance_backend.py screen
   python3 yfinance_backend.py stops TICKER1,TICKER2,ENTRY1,ENTRY2,...
 """
-import sys, json, time, os
+import sys, json, time, os, datetime
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import pandas as pd
 import numpy as np
@@ -18,6 +18,174 @@ try:
     import yfinance as yf
 except Exception:  # pragma: no cover — only hit when yfinance isn't installed
     yf = None
+
+# Official NSE bhavcopy MCP servers (mcp.nseindia.in) — stdlib-only client in
+# this directory. Used as a data source/fallback when Yahoo rate-limits or
+# blocks datacenter IPs (the common case on Render). mcp=None degrades every
+# helper below to "skip" so the Yahoo paths run exactly as before.
+try:
+    import nse_mcp_client as mcp
+except Exception:
+    mcp = None
+
+# Project root (works both in the sandbox (/home/z/my-project) and on Render,
+# where rootDir=. mounts the repo somewhere else entirely).
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Circuit breaker: after a hard bhavcopy-MCP transport failure, skip MCP calls
+# entirely for 5 minutes so a dead server adds at most one call's latency per
+# command instead of per symbol.
+_mcp_down_until = 0.0
+
+
+def _mcp_ok() -> bool:
+    return mcp is not None and time.time() >= _mcp_down_until
+
+
+# --- NSE bhavcopy MCP helpers (official EOD data; used as fallback/source) ---
+
+
+def _mcp_history_df(symbol: str, months: int, timeout: float = 25.0):
+    """Daily OHLCV DataFrame for one symbol from the bhavcopy MCP server.
+
+    get_stock_history caps at ~3 months per call, so longer windows chain
+    backwards: each call passes endDate = the oldest date fetched so far (the
+    server's next_end_date when present), until `months` are covered or a call
+    yields nothing new. Returns None when the MCP server is unreachable or the
+    symbol has (almost) no data — callers degrade to the Yahoo path silently.
+    """
+    global _mcp_down_until
+    if not _mcp_ok():
+        return None
+    months = max(1, min(12, int(months)))
+    by_date: dict = {}
+    end_date = None
+    for _ in range((months + 2) // 3):
+        try:
+            resp = mcp.stock_history(symbol, min(3, months), end_date=end_date, timeout=timeout)
+        except Exception as e:
+            _mcp_down_until = time.time() + 300
+            print(f"[mcp] bhavcopy unreachable, breaker open for 5 min: {e}", file=sys.stderr)
+            break
+        # bogus/unknown symbols come back as JSON null or a text body — a
+        # symbol miss, not a transport failure: no breaker, just no rows
+        rows = (resp.get("data") or []) if isinstance(resp, dict) else []
+        new = [r for r in rows if r.get("date") and r.get("close") is not None and r["date"] not in by_date]
+        if not new:
+            break
+        for r in new:
+            by_date[r["date"]] = r
+        end_date = resp.get("next_end_date") or min(r["date"] for r in new)
+        months -= 3
+        if months <= 0:
+            break
+    if len(by_date) < 30:  # not worth converting — too short for anything
+        return None
+    dates = sorted(by_date)
+    df = pd.DataFrame(
+        {
+            "Open": [float(by_date[d]["open"]) if by_date[d].get("open") is not None else float("nan") for d in dates],
+            "High": [float(by_date[d]["high"]) if by_date[d].get("high") is not None else float("nan") for d in dates],
+            "Low": [float(by_date[d]["low"]) if by_date[d].get("low") is not None else float("nan") for d in dates],
+            "Close": [float(by_date[d]["close"]) for d in dates],
+            "Volume": [float(by_date[d].get("volume") or 0.0) for d in dates],
+        },
+        index=pd.to_datetime(dates),
+    )
+    return df.dropna(subset=["Close"])
+
+
+def _mcp_fill_missing(universe: list, raw, max_symbols: int = 100, workers: int = 6) -> dict:
+    """{symbol: DataFrame} for universe tickers Yahoo returned nothing (or too
+    little history for the 220-bar indicators) for, fetched from the bhavcopy
+    MCP server instead. Bounded (max_symbols × ≤4 calls) so a full Yahoo outage
+    still finishes in ~1-2 min; a failed probe call short-circuits to {} so the
+    screen proceeds Yahoo-only when the MCP server is down."""
+    if raw is None:
+        missing = list(universe)
+    else:
+        cols = set(raw.columns.get_level_values(0)) if isinstance(raw.columns, pd.MultiIndex) else set()
+        missing = []
+        for sym in universe:
+            if f"{sym}.NS" not in cols:
+                missing.append(sym)
+                continue
+            close = raw[f"{sym}.NS"]["Close"].squeeze().dropna()
+            if len(close) < 220:
+                missing.append(sym)
+    if not missing:
+        return {}
+    if len(missing) > max_symbols:
+        print(f"[screen] MCP gap-fill: {len(missing)} tickers missing — capping at {max_symbols}", file=sys.stderr)
+        missing = missing[:max_symbols]
+    else:
+        print(f"[screen] MCP gap-fill: {len(missing)} tickers missing from Yahoo", file=sys.stderr)
+    # circuit breaker — one synchronous probe; MCP unreachable → give up fast
+    probe = _mcp_history_df(missing[0], 12)
+    if probe is None:
+        print(f"[screen] MCP gap-fill: probe failed for {missing[0]} — skipping fill", file=sys.stderr)
+        return {}
+    out = {missing[0]: probe} if len(probe) >= 220 else {}
+    if len(missing) == 1:
+        return out
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = {pool.submit(_mcp_history_df, s, 12): s for s in missing[1:]}
+        for fut in as_completed(futures):
+            sym = futures[fut]
+            try:
+                df = fut.result()
+            except Exception:
+                continue
+            if df is not None and len(df) >= 220:
+                out[sym] = df
+    if out:
+        print(f"[screen] MCP gap-fill: recovered {len(out)}/{len(missing)} tickers from bhavcopy", file=sys.stderr)
+    return out
+
+
+def _mcp_nifty_payload():
+    """NIFTY candles + WHOLE-MARKET breadth from the bhavcopy MCP server (two
+    calls, ~2-3 s, no rate limit). Mirrors cmd_nifty's Yahoo output shape:
+    {nifty_candles: [{timestamp, open, high, low, close, volume}], breadth}.
+    Returns None when candles or breadth are unusable so callers fall through
+    to the Yahoo path unchanged."""
+    if not _mcp_ok():
+        return None
+    idx = mcp.index_history("NIFTY 50", 12)
+    rows = idx.get("data") or []
+    if len(rows) < 220:
+        return None
+    candles = []
+    for r in rows:
+        if not r.get("date") or r.get("close") is None:
+            continue
+        ts = int(datetime.datetime.strptime(r["date"], "%Y-%m-%d").replace(tzinfo=datetime.timezone.utc).timestamp())
+        candles.append({
+            "timestamp": ts,
+            "open": float(r["open"]),
+            "high": float(r["high"]),
+            "low": float(r["low"]),
+            "close": float(r["close"]),
+            "volume": float(r.get("volume") or 0.0),
+        })
+    if len(candles) < 220:
+        return None
+    b = mcp.market_breadth(rows[-1]["date"])
+    advancing = int(b.get("advances") or 0)
+    total = int(b.get("total_stocks") or 0)
+    if total <= 0:
+        return None
+    return {
+        "nifty_candles": candles,
+        "breadth": {
+            "advancing": advancing,
+            "total": total,
+            "pct": round(advancing / total * 100.0, 2),
+        },
+        "breadthSource": "nse-mcp-bhavcopy (whole market)",
+        "source": "nse-mcp",
+    }
+
 
 UNIVERSE = [
     "ABFRL", "ADANIENT", "ADANIPORTS", "ATGL", "AWL",
@@ -112,7 +280,7 @@ UNIVERSE = list(dict.fromkeys(UNIVERSE))
 # Override with CSV universe if available (750 stocks vs 276 hardcoded)
 import csv as _csv2
 import os as _os2
-_CSV_PATH = "/home/z/my-project/data/nifty750.csv"
+_CSV_PATH = os.path.join(ROOT, "data", "nifty750.csv")
 if _os2.path.exists(_CSV_PATH):
     try:
         _csv_symbols = []
@@ -631,49 +799,70 @@ def cmd_screen(top_n: int = 10, filters: dict | None = None):
     BATCH = 20
     frames = []
     fetched_tickers = 0
-    for i in range(0, len(tickers), BATCH):
-        batch = tickers[i:i + BATCH]
-        batch_ok = False
-        for attempt in range(2):
-            try:
-                bdf = yf.download(batch, period="1y", group_by="ticker",
-                                  threads=False, progress=False, auto_adjust=False)
-                if bdf is not None and len(bdf) > 100:
-                    frames.append(bdf)
-                    fetched_tickers += len(batch) if isinstance(bdf.columns, pd.MultiIndex) else 1
-                    batch_ok = True
-                    break
-                else:
-                    print(f"Batch {i // BATCH + 1} attempt {attempt + 1}: got {0 if bdf is None else len(bdf)} rows, retrying...", file=sys.stderr)
-            except Exception as e:
-                print(f"Batch {i // BATCH + 1} attempt {attempt + 1} failed: {e}", file=sys.stderr)
-            _time.sleep(3)  # backoff before retry
-        if not batch_ok:
-            print(f"Batch {i // BATCH + 1} ({batch[0]}..{batch[-1]}) gave no data — skipping", file=sys.stderr)
-        _time.sleep(2)  # throttle between batches
+    if yf is None:
+        # No yfinance in this interpreter — skip the (hopeless) Yahoo loop and
+        # go straight to the bhavcopy MCP gap-fill below instead of burning
+        # ~5 min in per-batch retries.
+        print("[screen] yfinance unavailable — going straight to the bhavcopy MCP fallback", file=sys.stderr)
+    else:
+        for i in range(0, len(tickers), BATCH):
+            batch = tickers[i:i + BATCH]
+            batch_ok = False
+            for attempt in range(2):
+                try:
+                    bdf = yf.download(batch, period="1y", group_by="ticker",
+                                      threads=False, progress=False, auto_adjust=False)
+                    if bdf is not None and len(bdf) > 100:
+                        frames.append(bdf)
+                        fetched_tickers += len(batch) if isinstance(bdf.columns, pd.MultiIndex) else 1
+                        batch_ok = True
+                        break
+                    else:
+                        print(f"Batch {i // BATCH + 1} attempt {attempt + 1}: got {0 if bdf is None else len(bdf)} rows, retrying...", file=sys.stderr)
+                except Exception as e:
+                    print(f"Batch {i // BATCH + 1} attempt {attempt + 1} failed: {e}", file=sys.stderr)
+                _time.sleep(3)  # backoff before retry
+            if not batch_ok:
+                print(f"Batch {i // BATCH + 1} ({batch[0]}..{batch[-1]}) gave no data — skipping", file=sys.stderr)
+            _time.sleep(2)  # throttle between batches
     raw = pd.concat(frames, axis=1) if frames else None
     print(f"[screen] chunked download: {fetched_tickers}/{len(tickers)} tickers across {len(frames)} batches", file=sys.stderr)
 
+    # Official NSE bhavcopy fallback: patch the tickers Yahoo returned nothing
+    # (or too little history) for — even a full Yahoo outage is covered, capped
+    # at 100 symbols. Bounded + circuit-broken, see the helper.
+    mcp_frames = {}
+    if _mcp_ok():
+        try:
+            mcp_frames = _mcp_fill_missing(UNIVERSE, raw)
+        except Exception as e:
+            print(f"[screen] MCP gap-fill failed: {e}", file=sys.stderr)
+
     if raw is None or len(raw) < 100:
-        print(json.dumps({
-            "universeSize": len(UNIVERSE),
-            "passedData": 0,
-            "passedTech": 0,
-            "passedMc": 0,
-            "top10": [],
-            "runAt": pd.Timestamp.now(tz="UTC").isoformat(),
-            "error": "Yahoo Finance rate-limited all download attempts. Please try again in a few minutes.",
-        }))
-        return
+        if not mcp_frames:
+            print(json.dumps({
+                "universeSize": len(UNIVERSE),
+                "passedData": 0,
+                "passedTech": 0,
+                "passedMc": 0,
+                "top10": [],
+                "runAt": pd.Timestamp.now(tz="UTC").isoformat(),
+                "error": "Yahoo rate-limited all download attempts and the NSE bhavcopy fallback was unavailable. Please try again in a few minutes.",
+            }))
+            return
+        print(f"[screen] Yahoo unusable — proceeding with {len(mcp_frames)} bhavcopy-backed symbols", file=sys.stderr)
     metrics = []
     for sym in UNIVERSE:
         try:
-            if isinstance(raw.columns, pd.MultiIndex):
-                if f"{sym}.NS" not in raw.columns.get_level_values(0):
-                    continue
-                df = raw[f"{sym}.NS"].dropna(subset=["Close"])
-            else:
-                df = raw.dropna(subset=["Close"])
+            df = None
+            if raw is not None:
+                if isinstance(raw.columns, pd.MultiIndex):
+                    if f"{sym}.NS" in raw.columns.get_level_values(0):
+                        df = raw[f"{sym}.NS"].dropna(subset=["Close"])
+                else:
+                    df = raw.dropna(subset=["Close"])
+            if (df is None or len(df) < 220) and mcp_frames.get(sym) is not None:
+                df = mcp_frames[sym]
         except Exception:
             continue
         m = compute_metrics(sym, df)
@@ -683,7 +872,7 @@ def cmd_screen(top_n: int = 10, filters: dict | None = None):
     try:
         _prices = {m["symbol"]: {"price": float(m["currentPrice"]), "date": str(m.get("lastDate", ""))}
                    for m in metrics if m.get("currentPrice")}
-        with open("/home/z/my-project/data/latest_prices.json", "w") as _pf:
+        with open(os.path.join(ROOT, "data", "latest_prices.json"), "w") as _pf:
             json.dump({"prices": _prices, "updatedAt": pd.Timestamp.now(tz="UTC").isoformat(),
                        "count": len(_prices)}, _pf)
     except Exception:
@@ -701,7 +890,7 @@ def cmd_screen(top_n: int = 10, filters: dict | None = None):
     import csv as _csv
     import os as _os
 
-    CSV_PATH = "/home/z/my-project/data/nifty750.csv"
+    CSV_PATH = os.path.join(ROOT, "data", "nifty750.csv")
     csv_lookup = {}  # symbol → {marketCapCr, sector, longName, industry}
     if _os.path.exists(CSV_PATH):
         try:
@@ -799,7 +988,7 @@ def cmd_bridge_screen(top_n: int = 10, filters: dict | None = None):
     import csv as _csv
     import os as _os
 
-    CSV_PATH = "/home/z/my-project/data/nifty750.csv"
+    CSV_PATH = os.path.join(ROOT, "data", "nifty750.csv")
     csv_lookup = {}
     if _os.path.exists(CSV_PATH):
         try:
@@ -838,44 +1027,60 @@ def cmd_bridge_screen(top_n: int = 10, filters: dict | None = None):
     print(f"[bridge] Downloading 18mo data for {len(tickers)} stocks (top 250 by mcap)...", file=sys.stderr)
 
     raw = None
-    for attempt in range(3):
+    if yf is not None:
+        for attempt in range(3):
+            try:
+                raw = yf.download(tickers, period="18mo", group_by="ticker",
+                                 threads=True, progress=False, auto_adjust=False)
+                if raw is not None and len(raw) > 200:
+                    break
+                else:
+                    print(f"[bridge] Attempt {attempt+1}: got {0 if raw is None else len(raw)} rows, retrying...", file=sys.stderr)
+            except Exception as e:
+                print(f"[bridge] Attempt {attempt+1} failed: {e}", file=sys.stderr)
+            if attempt < 2:
+                import time as _time
+                _time.sleep(3 * (attempt + 1))
+    else:
+        print("[bridge] yfinance unavailable — using the bhavcopy MCP fallback", file=sys.stderr)
+
+    # bhavcopy fallback when Yahoo failed/short: fill up to 80 symbols with
+    # official EOD bars (12 mo — enough for the 220-bar indicators; the
+    # Pullback Bridge's monthly view degrades gracefully on 12 months).
+    mcp_frames = {}
+    if _mcp_ok() and (raw is None or len(raw) < 200):
         try:
-            raw = yf.download(tickers, period="18mo", group_by="ticker",
-                             threads=True, progress=False, auto_adjust=False)
-            if raw is not None and len(raw) > 200:
-                break
-            else:
-                print(f"[bridge] Attempt {attempt+1}: got {0 if raw is None else len(raw)} rows, retrying...", file=sys.stderr)
+            mcp_frames = _mcp_fill_missing(symbols, raw, max_symbols=80)
         except Exception as e:
-            print(f"[bridge] Attempt {attempt+1} failed: {e}", file=sys.stderr)
-        if attempt < 2:
-            import time as _time
-            _time.sleep(3 * (attempt + 1))
+            print(f"[bridge] MCP gap-fill failed: {e}", file=sys.stderr)
 
     if raw is None or len(raw) < 200:
-        print(json.dumps({
-            "universeSize": len(symbols),
-            "passedData": 0,
-            "passedTech": 0,
-            "passedMc": 0,
-            "top10": [],
-            "runAt": pd.Timestamp.now(tz="UTC").isoformat(),
-            "error": "Yahoo Finance rate-limited all download attempts.",
-        }))
-        return
+        if not mcp_frames:
+            print(json.dumps({
+                "universeSize": len(symbols),
+                "passedData": 0,
+                "passedTech": 0,
+                "passedMc": 0,
+                "top10": [],
+                "runAt": pd.Timestamp.now(tz="UTC").isoformat(),
+                "error": "Yahoo Finance rate-limited all download attempts and the NSE bhavcopy fallback was unavailable.",
+            }))
+            return
+        print(f"[bridge] Yahoo unusable — proceeding with {len(mcp_frames)} bhavcopy-backed symbols", file=sys.stderr)
 
     # Compute metrics + Pullback Bridge for each stock
     candidates = []
     for sym in symbols:
         try:
-            if isinstance(raw.columns, pd.MultiIndex):
-                if f"{sym}.NS" not in raw.columns.get_level_values(0):
-                    continue
-                df = raw[f"{sym}.NS"].dropna(subset=["Close"])
-            else:
-                df = raw.dropna(subset=["Close"])
-            if df is None or len(df) < 220:
-                continue
+            df = None
+            if raw is not None:
+                if isinstance(raw.columns, pd.MultiIndex):
+                    if f"{sym}.NS" in raw.columns.get_level_values(0):
+                        df = raw[f"{sym}.NS"].dropna(subset=["Close"])
+                else:
+                    df = raw.dropna(subset=["Close"])
+            if (df is None or len(df) < 220) and mcp_frames.get(sym) is not None:
+                df = mcp_frames[sym]
         except Exception:
             continue
 
@@ -1023,19 +1228,32 @@ def cmd_stops(payload):
     """payload: list of {symbol, entryPrice, shares, rupees, sector}"""
     symbols = [p["symbol"] for p in payload]
     tickers = [f"{s}.NS" for s in symbols]
-    raw = yf.download(tickers, period="6mo", group_by="ticker",
-                     threads=True, progress=False, auto_adjust=False)
+    try:
+        raw = yf.download(tickers, period="6mo", group_by="ticker",
+                          threads=True, progress=False, auto_adjust=False)
+    except Exception as e:
+        print(f"[stops] Yahoo download failed: {e}", file=sys.stderr)
+        raw = None
     results = []
     for p in payload:
         sym = p["symbol"]
-        try:
-            if isinstance(raw.columns, pd.MultiIndex):
-                df = raw[f"{sym}.NS"].dropna(subset=["Close"])
-            else:
-                df = raw.dropna(subset=["Close"])
-        except Exception:
-            continue
-        close = df["Close"].squeeze().dropna()
+        df = None
+        if raw is not None:
+            try:
+                if isinstance(raw.columns, pd.MultiIndex) and f"{sym}.NS" in raw.columns.get_level_values(0):
+                    df = raw[f"{sym}.NS"].dropna(subset=["Close"])
+                elif not isinstance(raw.columns, pd.MultiIndex):
+                    df = raw.dropna(subset=["Close"])
+            except Exception:
+                df = None
+        close = df["Close"].squeeze().dropna() if df is not None else pd.Series(dtype=float)
+        if len(close) < 50:
+            # bhavcopy fallback for the one symbol (2 chained calls for 6 mo)
+            try:
+                df = _mcp_history_df(sym, 6)
+            except Exception:
+                df = None
+            close = df["Close"].squeeze().dropna() if df is not None else close
         if len(close) < 50:
             continue
         current = float(close.iloc[-1])
@@ -1089,7 +1307,19 @@ def cmd_stops(payload):
 
 
 def cmd_nifty():
-    """Fetch NIFTY 50 + breadth sample for /api/regime."""
+    """Fetch NIFTY 50 + breadth sample for /api/regime.
+
+    Source order: NSE bhavcopy MCP (official EOD history + whole-market
+    breadth — two calls, ~2-3 s, no rate limiting) → Yahoo (^NSEI + a
+    47-ticker breadth sample)."""
+    if _mcp_ok():
+        try:
+            payload = _mcp_nifty_payload()
+            if payload:
+                print(json.dumps(payload, default=str))
+                return
+        except Exception as e:
+            print(f"[nifty] bhavcopy MCP source failed, falling back to Yahoo: {e}", file=sys.stderr)
     try:
         nifty = yf.download("^NSEI", period="1y", interval="1d", progress=False, threads=False)
         if nifty is None or len(nifty) < 220:
@@ -1149,6 +1379,8 @@ def cmd_nifty():
         print(json.dumps({
             "nifty_candles": candles,
             "breadth": {"advancing": advancing, "total": total, "pct": (advancing / total * 100) if total > 0 else 50.0},
+            "breadthSource": "yahoo 47-ticker sample",
+            "source": "yahoo",
         }, default=str))
     except Exception as e:
         print(json.dumps({"error": str(e)}))
@@ -1427,20 +1659,24 @@ def _compute_pullback_bridge(df):
 def cmd_analyze(symbol: str):
     """Analyze a single stock — full indicators + setup + signal + trade plan + Pullback Bridge."""
     try:
-        if yf is None:
-            print(json.dumps({
-                "error": "yfinance is not installed in the backend venv — Yahoo analyze unavailable. "
-                         "Try the NSE-primary path (nse_backend.py analyze) instead.",
-            }))
-            return
         sym_clean = symbol.upper().replace(".NS", "").strip()
         if not sym_clean:
             print(json.dumps({"error": "Symbol is required"}))
             return
 
         ticker = f"{sym_clean}.NS"
-        # Fetch 1Y for indicators (220+ days needed for 200DMA)
-        df = yf.download(ticker, period="1y", interval="1d", progress=False, threads=False)
+        # Fetch 1Y for indicators (220+ days needed for 200DMA). The bhavcopy
+        # MCP path (official EOD bars, ~4 chained calls, ~1-2 s) covers both a
+        # venv without yfinance (sandbox quirk) and Yahoo failures.
+        if yf is None:
+            df = _mcp_history_df(sym_clean, 12) if _mcp_ok() else None
+        else:
+            df = yf.download(ticker, period="1y", interval="1d", progress=False, threads=False)
+        if df is None or len(df) < 220:
+            try:
+                df = _mcp_history_df(sym_clean, 12)
+            except Exception:
+                df = None
         if df is None or len(df) < 220:
             suggestions = _fuzzy_match_csv(sym_clean, limit=5)
             print(json.dumps({
@@ -1456,7 +1692,7 @@ def cmd_analyze(symbol: str):
             return
 
         # Fetch 2Y for Pullback Bridge (need 15+ monthly candles for monthly RSI)
-        df_2y = yf.download(ticker, period="2y", interval="1d", progress=False, threads=False)
+        df_2y = yf.download(ticker, period="2y", interval="1d", progress=False, threads=False) if yf is not None else None
         pullback_bridge = _compute_pullback_bridge(df_2y if df_2y is not None and len(df_2y) > 300 else df)
 
         csv_info = _lookup_csv(sym_clean)

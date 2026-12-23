@@ -7,7 +7,7 @@ services:
     runtime: python
     rootDir: .
     buildCommand: pip install -r requirements.txt
-    startCommand: gunicorn -w 1 -b 0.0.0.0:$PORT --timeout 300 scripts.render_server:app
+    startCommand: gunicorn -w 1 --worker-class gthread --threads 8 --worker-tmp-dir /tmp -b 0.0.0.0:$PORT --timeout 300 --graceful-timeout 25 scripts.render_server:app
     healthCheckPath: /health
     envVars:
       - key: PYTHON_VERSION

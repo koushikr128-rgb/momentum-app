@@ -96,3 +96,25 @@ Stage Summary:
 - Issues encountered:
   - yfinance was not installed in the venv when the sandbox was reset (worklog referenced an install from a previous session). Installed fresh — both /api/regime and /api/analyze now work end-to-end with live NIFTY + stock data.
   - Initial run had a "RegimeBanner is not defined" SSR error because the RegimeBanner was rendered before its function declaration was added in the same edit pass; resolved by inserting all Phase 1 components before ScreenPanel.
+
+## Stage: Render backend hardening + NSE bhavcopy MCP as a data source (2026-12-23)
+
+Goal: stop the recurring Render "health check failed (timed out after 5 seconds)" emails for momentum-python-backend, and make the backend survive Yahoo outages using the official NSE MCP connectors (mcp.nseindia.in bhavcopy/cmmkt, verified stateless JSON-RPC, no auth).
+
+Root cause of the emails: render.yaml ran `gunicorn -w 1` (one sync worker) while every /screen, /analyze, /nifty request spawned a subprocess for 30s-4min — /health queued behind it and missed Render's 5s check. Secondary: Render's ~45s proxy limit can never pass a cold full /screen, and free-tier spin-down cold starts also blow the 5s check.
+
+Changes:
+- render.yaml: gunicorn -w 1 --worker-class gthread --threads 8 --worker-tmp-dir /tmp --graceful-timeout 25 (health served concurrently with long jobs).
+- scripts/render_server.py (rewritten): cache-first endpoints — fresh (<TTL: screen/bridge 15m, analyze 5m, nifty 10m) served instantly; stale served immediately (marked stale) while a single-flight background thread recomputes; cold /screen + /bridge-screen return a tiny "computing" envelope (route falls through to published data) instead of blocking past the proxy limit; /nifty + /analyze run inline under a bounded semaphore (RENDER_MAX_CONCURRENT=2, RAM guard for 512MB); /health is zero-I/O (sub-ms); every handler returns JSON even on unexpected exceptions (errorhandler).
+- scripts/nse_mcp_client.py (new, stdlib-only): tools/call against mcp.nseindia.in bhavcopy + cmmkt (plain JSON or SSE framing, retries, timeouts). Helpers: index_history, market_breadth, stock_history, bulk_quote, stock_quote.
+- scripts/yfinance_backend.py: MCP as source/fallback — cmd_nifty now bhavcopy-first (index candles + WHOLE-MARKET breadth in 2 calls, ~0.8s, vs Yahoo ^NSEI + 47-ticker sample); cmd_screen/cmd_bridge_screen gap-fill tickers Yahoo returned nothing/short history for (bounded 100/80 symbols, threaded, circuit-broken; full Yahoo outage → 13s bhavcopy-backed screen, 98/100 symbols recovered); cmd_analyze/cmd_stops per-symbol fallback; analyze also works in a venv without yfinance now; yf=None skips the hopeless batch loops instead of burning 5 min in retries; circuit breaker (transport failure → 5 min MCP silence, symbol-miss does NOT trip it); data paths via ROOT (works on Render's rootDir mount, not just the sandbox).
+- scripts/keepalive.sh: step 4 pings the Render service /health each tick — keeps the free instance warm (no spin-down cold starts) and logs reachability. Disable with RENDER_PING_URL=off.
+
+Verification:
+- scripts/nse_mcp_client.py self-test live: index history 42 rows, breadth 1926/3765, RELIANCE 3mo 62 rows, cm quote LTP 1235.0.
+- scripts/test_mcp_fill.py: 12-month chained history = 247 rows in 1.0s → compute_metrics OK; bogus symbol → None without tripping the breaker; simulated transport failure trips it (next call 0.000s, no I/O).
+- Full screen run on a yfinance-less venv (total Yahoo outage simulation): 13.3s, recovered 98/100 symbols from bhavcopy, passedData 98 → passedTech 33 → passedMc 10, top10 returned.
+- scripts/test_render_server.sh (live server): /health ~1ms repeatedly; cold POST /screen 1.3ms "computing" envelope; cache filled by the background job in ~15s, next POST 1.6ms with 10 results; GET /nifty 0.78s (source nse-mcp, 246 candles, whole-market breadth); POST /analyze 1.1s; bogus symbol → clean JSON error with suggestions.
+- Sandbox preview: GET / HTTP 200; /api/regime live via the NSE store (regime CHOP, sizeMultiplier 0.5). No frontend changes.
+
+Side notes: venv gained flask==3.0.3 + flask-cors==4.0.1 (pinned, needed to run render_server locally); pylibs' vendored numpy is ABI-broken for every interpreter here (pre-existing — keepalive's repair step will reinstall it when the cron runs; the MCP fallback now covers that gap regardless). cmmkt (near-live) left out of the request paths on purpose — user accepts live overlay may fail; add cm_get_stock_quote as a refresh-prices fallback later if wanted.
