@@ -28,6 +28,7 @@ import {
 
 import { ScreenedStock, AllocationStock, StopLossStock, StressScenario, SetupType, SetupGrade } from "@/lib/indicators";
 import type { RegimeState } from "@/lib/regime";
+import { getAddPlan, type AddPlan } from "@/lib/add-plan";
 import { Sparkline } from "@/components/sparkline";
 
 type ScreenResponse = {
@@ -3919,6 +3920,57 @@ function WatchlistCard({ watchlist, onAnalyze, onRemove }: {
 }
 
 /* ---------------------------------------------------------------- PositionsCard */
+// The Add / Avg cell — the level to add at, and what to do about it right now
+function AddPlanValue({ plan, shares }: { plan: AddPlan; shares: number }) {
+  switch (plan.state) {
+    case "nostop":
+      return <span className="text-[10px] text-muted-foreground">No stop set</span>;
+    case "wait":
+      return (
+        <>
+          <div className="tabular-nums">₹{fmt(plan.level)}</div>
+          <div className="text-[9px] text-muted-foreground">on a {Math.abs(plan.dipPct).toFixed(1)}% dip</div>
+        </>
+      );
+    case "add":
+      return (
+        <>
+          <div className="font-semibold text-emerald-600 dark:text-emerald-400">Add now</div>
+          <div className="text-[9px] text-emerald-700 dark:text-emerald-400">+{shares} sh → avg ₹{fmt(plan.avgAfter)}</div>
+        </>
+      );
+    case "noadd":
+      return (
+        <>
+          <div className="font-medium text-amber-600 dark:text-amber-400">No add</div>
+          <div className="text-[9px] text-amber-600 dark:text-amber-400">too close to stop</div>
+        </>
+      );
+    case "stopped":
+      return (
+        <>
+          <div className="font-semibold text-red-600 dark:text-red-400">Below stop</div>
+          <div className="text-[9px] text-red-600 dark:text-red-400">exit — don&apos;t average</div>
+        </>
+      );
+  }
+}
+
+function addPlanTip(plan: AddPlan, shares: number, stop: number): string {
+  switch (plan.state) {
+    case "nostop":
+      return "Set a stop below the entry to get an add level.";
+    case "wait":
+      return `Add up to ${shares} sh at ₹${fmt(plan.level)} — halfway from entry to stop. Average after: ₹${fmt(plan.avgAfter)}. Risk at the stop: ${fmtINR(plan.riskBefore)} → ${fmtINR(plan.riskAfter)}. No adds once price is below ₹${fmt(plan.zoneLow)}.`;
+    case "add":
+      return `Inside the add zone (₹${fmt(plan.zoneLow)} – ₹${fmt(plan.level)}). Adding ${shares} sh at ₹${fmt(plan.addPrice)} brings the average to ₹${fmt(plan.avgAfter)}; risk at the stop rises from ${fmtINR(plan.riskBefore)} to ${fmtINR(plan.riskAfter)}. Record it with Edit: shares ×2, entry = new average.`;
+    case "noadd":
+      return `Price is past the add zone (below ₹${fmt(plan.zoneLow)}) and close to the stop (₹${fmt(stop)}) — adding here is catching a falling knife. Let the stop do its job.`;
+    case "stopped":
+      return `Price is at or below the stop (₹${fmt(stop)}). Exit — averaging a stopped trade is how a small loss becomes a big one.`;
+  }
+}
+
 function PositionsCard({ positions, positionPrices, onRefreshPrices, refreshing, onClose, onPartialClose, onManualOpen, onUpdate }: {
   positions: Position[];
   positionPrices: Record<string, number>;
@@ -4225,6 +4277,7 @@ function PositionsCard({ positions, positionPrices, onRefreshPrices, refreshing,
                   <TableHead className="text-[10px] text-right hidden md:table-cell">Stop ₹</TableHead>
                   <TableHead className="text-[10px] text-right hidden md:table-cell">T1 ₹</TableHead>
                   <TableHead className="text-[10px] text-right hidden lg:table-cell">T2 ₹</TableHead>
+                  <TableHead className="text-[10px] text-right hidden md:table-cell" title="Where to add to the position (or average down): once, at the halfway point between entry and stop. No adds once price is within the last quarter above the stop.">Add / Avg ₹</TableHead>
                   <TableHead className="text-[10px] text-center">Status</TableHead>
                   <TableHead className="text-[10px] text-right">Actions</TableHead>
                 </TableRow>
@@ -4237,6 +4290,7 @@ function PositionsCard({ positions, positionPrices, onRefreshPrices, refreshing,
                   const pnlPos = pnlRupees >= 0;
                   const isClosingThis = closingId === p.id;
                   const isEditingThis = editingId === p.id;
+                  const addPlan = getAddPlan(p.entryPrice, p.stopPrice, p.shares, currentPrice);
                   return (
                     <Fragment key={p.id}>
                       <TableRow>
@@ -4265,6 +4319,9 @@ function PositionsCard({ positions, positionPrices, onRefreshPrices, refreshing,
                         <TableCell className="text-right tabular-nums text-[11px] text-red-600 dark:text-red-400 hidden md:table-cell">{fmt(p.stopPrice)}</TableCell>
                         <TableCell className="text-right tabular-nums text-[11px] text-emerald-600 dark:text-emerald-400 hidden md:table-cell">{fmt(p.target1)}</TableCell>
                         <TableCell className="text-right tabular-nums text-[11px] text-emerald-600 dark:text-emerald-400 hidden lg:table-cell">{fmt(p.target2)}</TableCell>
+                        <TableCell className="text-right hidden md:table-cell" title={addPlanTip(addPlan, p.shares, p.stopPrice)}>
+                          <AddPlanValue plan={addPlan} shares={p.shares} />
+                        </TableCell>
                         <TableCell className="text-center">{getStatusBadge(p, currentPrice)}</TableCell>
                         <TableCell className="text-right">
                           <div className="inline-flex gap-1">
@@ -4295,7 +4352,7 @@ function PositionsCard({ positions, positionPrices, onRefreshPrices, refreshing,
                       </TableRow>
                       {isEditingThis && (
                         <TableRow className="bg-amber-50/40 dark:bg-amber-900/10">
-                          <TableCell colSpan={11} className="p-2">
+                          <TableCell colSpan={12} className="p-2">
                             <div className="flex flex-wrap items-end gap-2 text-[11px]">
                               <div className="flex flex-col gap-0.5">
                                 <Label className="text-[9px] text-muted-foreground">Shares</Label>
@@ -4385,7 +4442,7 @@ function PositionsCard({ positions, positionPrices, onRefreshPrices, refreshing,
                       )}
                       {isClosingThis && (
                         <TableRow className="bg-muted/40">
-                          <TableCell colSpan={11} className="p-2">
+                          <TableCell colSpan={12} className="p-2">
                             <div className="flex flex-wrap items-end gap-2 text-[11px]">
                               <div className="flex flex-col gap-0.5">
                                 <Label className="text-[9px] text-muted-foreground">Exit Price (₹)</Label>
