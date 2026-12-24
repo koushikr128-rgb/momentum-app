@@ -48,12 +48,13 @@ function isNseOpen(now = new Date()): boolean {
 
 const PUBLISHED_PATH = path.join(process.cwd(), "data", "latest_intraday.json");
 const FO_LOTS_PATH = path.join(process.cwd(), "data", "fo_lots.json");
+const NIFTY500_PATH = path.join(process.cwd(), "data", "nifty500.csv");
 const NIFTY750_PATH = path.join(process.cwd(), "data", "nifty750.csv");
 const REGIME_CACHE_PATH = path.join(process.cwd(), "data", "regime_cache.json");
 
-// Scan tuning: ~750 Nifty-Total-Market symbols × 1d at concurrency 8 (the
-// 218-symbol F&O scans ran ~2-3 s, so budget ~8-30 s); RVOL pass is 48 more
-// calls ≈ 5 s. SCAN_DEADLINE_MS caps the whole scan: if Yahoo starts
+// Scan tuning: ~500 Nifty-500 symbols × 1d at concurrency 8 (the 218-symbol
+// F&O scans ran ~2-3 s, 750 ran ~7 s, so budget ~5-20 s); RVOL pass is 48
+// more calls ≈ 5 s. SCAN_DEADLINE_MS caps the whole scan: if Yahoo starts
 // throttling (every fetch timing out), the scan returns partial results with
 // failed>0 instead of hanging for many minutes.
 const SCAN_CONCURRENCY = 8;
@@ -66,7 +67,7 @@ const cache = new Map<string, CacheEntry>();
 let lastSuccessful: CacheEntry | null = null;
 let refreshing: Promise<void> | null = null;
 // Even explicit (sync=1) runs reuse a scan this fresh — rapid re-clicks must
-// not hammer Yahoo with back-to-back 750-symbol scans.
+// not hammer Yahoo with back-to-back 500-symbol scans.
 const MIN_RESCAN_MS = 30_000;
 
 async function persistToDisk(data: any) {
@@ -86,21 +87,27 @@ function loadFoSymbols(): string[] {
   }
 }
 
-// Nifty Total Market (750): the widest tracked universe — col 3 of the NSE
-// CSV (data/nifty750.csv). Falls back to the F&O list if the CSV disappears,
-// so the scanner stays up.
-function loadNifty750Symbols(): string[] {
+// Nifty 500: the tracked universe (col 3 of the NSE total-market layout, or
+// col 1 of a Symbol-only layout — detected from the header). Falls back to
+// the 750 total-market CSV, then the F&O list, so the scanner stays up.
+function loadCsvSymbols(p: string): string[] {
   try {
-    const rows = fs.readFileSync(NIFTY750_PATH, "utf-8").split("\n");
+    const lines = fs.readFileSync(p, "utf-8").split("\n");
+    const header = (lines[0] || "").trim().toLowerCase();
+    const col = header.startsWith("symbol") ? 0 : 2;
     const seen = new Set<string>();
-    for (const row of rows.slice(1)) { // skip header
-      const sym = (row.split(",")[2] || "").trim();
+    for (const row of lines.slice(1)) { // skip header
+      const sym = (row.split(",")[col] || "").trim();
       if (/^[A-Z0-9&\-]+$/.test(sym) && sym !== "NSETEST") seen.add(sym);
     }
     return [...seen];
   } catch {
     return [];
   }
+}
+
+function loadNifty500Symbols(): string[] {
+  return loadCsvSymbols(NIFTY500_PATH);
 }
 
 // F&O names for the futures-shortable badge (same file the old universe used).
@@ -197,13 +204,14 @@ async function computeIntraday(): Promise<any> {
   const start = Date.now();
   const deadline = start + SCAN_DEADLINE_MS;
   const foSet = loadFoSet();
-  const nifty750 = loadNifty750Symbols();
-  const symbols = nifty750.length > 0 ? nifty750 : loadFoSymbols(); // CSV first, F&O fallback
+  const nifty500 = loadNifty500Symbols();
+  const nifty750 = loadCsvSymbols(NIFTY750_PATH);
+  const symbols = nifty500.length > 0 ? nifty500 : nifty750.length > 0 ? nifty750 : loadFoSymbols(); // 500 → 750 → F&O
   if (symbols.length === 0) {
     return { error: "Universe unavailable (data/nifty750.csv and data/fo_lots.json missing)", signals: [], counts: {}, runAt: new Date().toISOString() };
   }
 
-  // ---- Pass 1: today's 5m bars for the whole Nifty-750 universe ----
+  // ---- Pass 1: today's 5m bars for the whole Nifty-500 universe ----
   const pass1 = await mapLimit(symbols, SCAN_CONCURRENCY, async (sym) => {
     if (Date.now() > deadline) return { sym, bars: [], prevClose: null, ok: false };
     const { bars, prevClose, ok } = await fetchYahooChart(`${sym}.NS`, "5m", "1d");
@@ -278,6 +286,7 @@ async function computeIntraday(): Promise<any> {
       armed: count((s) => s.status === "armed"),
       invalid: count((s) => s.status === "invalid"),
       waiting: count((s) => s.status === "waiting"),
+      extended: count((s) => s.extended === true),
     },
     elapsedMs: Date.now() - start,
   };

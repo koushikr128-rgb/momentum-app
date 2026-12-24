@@ -77,6 +77,29 @@ check("short: stop = OR mid", r(s2.stopPrice) === 199.1);
 check("short: T1/T2 below", r(s2.t1) === 195.1 && r(s2.t2) === 194.3);
 check("short: vwap side below", s2.vwapSide === "below");
 
+// ---------- 2b. chase guard: LTP already ran >2% past the trigger ----------
+check("ext: long run +3.04% → extended", s1.extended === true && r(s1.extPct) === r((105 - 101.9) / 101.9 * 100));
+check("ext: short run −1.67% → not extended", s2.extended === false && r(s2.extPct) === r((197.5 - 194.2) / 197.5 * 100));
+const shortExtDay = session(DAY, [
+  ["09:15", 200, 200.2, 199.4, 199.8, 900],
+  ["09:20", 199.8, 200, 198.6, 198.9, 1100],
+  ["09:25", 198.9, 199.5, 198, 198.2, 900],
+  ["09:30", 198, 198.4, 197.3, 197.5, 800],
+  ["09:35", 197.5, 197.8, 196, 196.2, 700],
+  ["09:40", 196, 196.5, 192, 192.2, 900],
+]);
+const s2x = orbSignal("SHORTEXT", shortExtDay, [], 200) as Signal;
+check("ext: short run −2.68% → extended", s2x.extended === true && s2x.status === "short_t2" && r(s2x.extPct) === r((197.5 - 192.2) / 197.5 * 100));
+const longNearDay = session(DAY, [
+  ["09:15", 100, 100.8, 99.9, 100.5, 1000],
+  ["09:20", 101, 101.2, 100.4, 101, 1200],
+  ["09:25", 100.8, 101, 100.5, 100.8, 800],
+  ["09:30", 101, 102, 101.5, 101.9, 900],
+  ["09:35", 102, 103.2, 102.2, 103.1, 800],
+]);
+const s1n = orbSignal("LONGNEAR", longNearDay, [], 100) as Signal;
+check("ext: long run +1.18% → not extended", s1n.extended === false && s1n.status === "long" && r(s1n.extPct) === r((103.1 - 101.9) / 101.9 * 100));
+
 // ---------- 3. stopped out ----------
 const stopDay = session(DAY, [
   ["09:15", 100, 100.8, 99.9, 100.5, 1000],
@@ -115,6 +138,7 @@ const fadeDay = session(DAY, [
 ]);
 const s5 = orbSignal("FADECO", fadeDay, [], 100) as Signal;
 check("fade: break blocked by VWAP → armed", s5.status === "armed");
+check("ext: armed has no entry → never extended", !s5.extended && s5.extPct == null);
 check("fade: distance to nearer trigger", s5.distancePct !== null && s5.distancePct >= 0);
 
 // ---------- 6. waiting: opening range not complete ----------

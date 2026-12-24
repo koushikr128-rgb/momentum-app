@@ -72,6 +72,8 @@ export type Signal = {
   distancePct: number | null; // armed only: % move to the nearer breakout level
   lastBarTime: string | null; // IST HH:MM of the last bar seen
   fno?: boolean; // in the NSE F&O list → shortable overnight via futures (metadata set by the route)
+  extPct?: number | null; // % LTP already ran past the trigger in the trade direction (live positions)
+  extended?: boolean; // extPct > 2% → the move is gone; fresh entries on this signal are skipped
 };
 
 // ---- IST helpers (Yahoo bar timestamps are epoch SECONDS at bar START) ----
@@ -336,6 +338,12 @@ export function orbSignal(
   const rMultiple = entry != null && stop != null && entry !== stop
     ? (ltp - entry) / (entry - stop)
     : null;
+  // Chase guard: how far the LTP already ran past the trigger in the trade
+  // direction. >2% = the easy part of the move is gone — fresh entries on
+  // this signal are skipped (UI hides them; the counts still report them).
+  const extPct = entry != null && entry > 0 && (direction === "long" || direction === "short")
+    ? ((direction === "long" ? ltp - entry : entry - ltp) / entry) * 100
+    : null;
   let distancePct: number | null = null;
   if (status === "armed" && orHigh != null && orLow != null && ltp > 0) {
     const up = ((orHigh * (1 + buffer)) - ltp) / ltp;
@@ -355,6 +363,8 @@ export function orbSignal(
     t2,
     rMultiple,
     distancePct,
+    extPct,
+    extended: extPct != null && extPct > 2,
   };
 }
 

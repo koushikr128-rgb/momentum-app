@@ -138,6 +138,8 @@ type IntradaySignal = {
   distancePct: number | null;
   lastBarTime: string | null;
   fno?: boolean; // in the NSE F&O list → shortable overnight via futures
+  extPct?: number | null; // % LTP already ran past the trigger in the trade direction
+  extended?: boolean; // extPct > 2% → move gone; hidden from the signal grids
 };
 
 type IntradayResponse = {
@@ -147,7 +149,7 @@ type IntradayResponse = {
   regime?: { regime: string | null; breadthPct: number | null };
   nifty?: { orHigh: number | null; orLow: number | null; vwap: number | null; ltp: number; dayChangePct: number | null } | null;
   signals: IntradaySignal[];
-  counts?: { scanned: number; withData: number; failed: number; longs: number; shorts: number; stopped: number; armed: number; invalid: number; waiting: number };
+  counts?: { scanned: number; withData: number; failed: number; longs: number; shorts: number; stopped: number; armed: number; invalid: number; waiting: number; extended: number };
   elapsedMs?: number;
   error?: string;
   stale?: boolean;
@@ -6211,7 +6213,7 @@ function ShortsPanel({ shorts, runningShorts, regime, onAnalyze, onRunShorts, sp
                 </>
               ) : (
                 <>
-                  Full <b>Nifty 750</b> market scanned — cash-market shorts are <b>intraday-only</b>; overnight short exposure needs <b>F&amp;O</b> (or SLB).
+                  Full <b>Nifty 500</b> market scanned — cash-market shorts are <b>intraday-only</b>; overnight short exposure needs <b>F&amp;O</b> (or SLB).
                   The F&amp;O column flags candidates from NSE&apos;s contract file when reachable; verify tradability before holding a short overnight.
                 </>
               )}
@@ -6446,8 +6448,9 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
   onRunIntraday: () => void;
 }) {
   const groups = useMemo(() => groupSignals(intraday?.signals ?? []), [intraday]);
-  const longs = groups.live.filter((s: IntradaySignal) => s.direction === "long");
-  const shortsLive = groups.live.filter((s: IntradaySignal) => s.direction === "short");
+  // chase guard: signals already >2% past their trigger don't get fresh-entry slots
+  const longs = groups.live.filter((s: IntradaySignal) => s.direction === "long" && !s.extended);
+  const shortsLive = groups.live.filter((s: IntradaySignal) => s.direction === "short" && !s.extended);
   const armed = groups.armed.slice(0, 14) as IntradaySignal[];
   const invalid = groups.invalid as IntradaySignal[];
 
@@ -6474,7 +6477,7 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
               <div className="min-w-0">
                 <CardTitle className="text-sm">Intraday ORB — Long &amp; Short Signals</CardTitle>
                 <CardDescription className="text-xs">
-                  Opening Range Breakout on the Nifty 750 total market — 5-minute closes, VWAP-filtered, machine-checked levels; F&amp;O names are futures-shortable
+                  Opening Range Breakout on the Nifty 500 — 5-minute closes, VWAP-filtered, machine-checked levels; F&amp;O names are futures-shortable
                 </CardDescription>
               </div>
             </div>
@@ -6498,7 +6501,7 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
         </CardHeader>
         <CardContent className="pt-0 space-y-2">
           <div className="flex flex-wrap gap-1.5 text-[9px] font-medium text-muted-foreground">
-            {["OR 9:15–9:30 IST", "LONG: 5m close > OR-high +0.05% & > VWAP", "SHORT: 5m close < OR-low & < VWAP", "Stop = OR midpoint", "T1 1.5R · T2 2R", "No fresh entries after 14:30", "Square-off 15:15"].map((chip) => (
+            {["OR 9:15–9:30 IST", "LONG: 5m close > OR-high +0.05% & > VWAP", "SHORT: 5m close < OR-low & < VWAP", "Stop = OR midpoint", "T1 1.5R · T2 2R", "No fresh entries after 14:30", "Square-off 15:15", "Skip if already >2% past trigger"].map((chip) => (
               <span key={chip} className="px-1.5 py-0.5 rounded border border-border bg-muted/40">{chip}</span>
             ))}
           </div>
@@ -6531,7 +6534,7 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
           )}
           {intraday?.counts && (
             <div className="text-[10px] text-muted-foreground">
-              {intraday.counts.withData}/{intraday.counts.scanned} Nifty-750 stocks · {intraday.counts.longs} long · {intraday.counts.shorts} short · {intraday.counts.stopped} stopped · {intraday.counts.armed} armed · {intraday.counts.invalid} chop{intraday.counts.failed ? ` · ${intraday.counts.failed} fetch failed` : ""}
+              {intraday.counts.withData}/{intraday.counts.scanned} Nifty-500 stocks · {intraday.counts.longs} long · {intraday.counts.shorts} short · {intraday.counts.stopped} stopped · {intraday.counts.armed} armed · {intraday.counts.invalid} chop{intraday.counts.extended ? ` · ${intraday.counts.extended} extended (skipped)` : ""}{intraday.counts.failed ? ` · ${intraday.counts.failed} fetch failed` : ""}
               {intraday.elapsedMs != null ? ` · ${(intraday.elapsedMs / 1000).toFixed(1)}s scan` : ""}
             </div>
           )}
@@ -6541,7 +6544,7 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
       {!intraday && !runningIntraday && (
         <Card>
           <CardContent className="py-8 text-center text-xs text-muted-foreground">
-            No intraday scan yet — run one to see ORB long/short triggers across the Nifty 750 total market.
+            No intraday scan yet — run one to see ORB long/short triggers across the Nifty 500.
           </CardContent>
         </Card>
       )}
