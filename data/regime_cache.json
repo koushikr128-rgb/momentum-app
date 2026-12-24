@@ -2,28 +2,28 @@
   "state": {
     "regime": "CHOP",
     "sizeMultiplier": 0.5,
-    "niftyClose": 25321.5,
-    "niftyChangePct": -0.801143931677506,
+    "niftyClose": 25303.4,
+    "niftyChangePct": -0.8720520253858721,
     "niftyAbove50dma": true,
     "niftyAbove200dma": true,
-    "nifty50dma": 24747.14890625,
-    "nifty200dma": 24016.938212890625,
+    "nifty50dma": 24746.78690625,
+    "nifty200dma": 24016.847712890627,
     "breadthPct": 36.72680412371135,
     "breadthAdvancing": 1140,
     "breadthTotal": 3104,
-    "volatilityPct": 13.893669749628708,
+    "volatilityPct": 13.931220908958636,
     "description": "NIFTY range-bound with mixed signals — selective deployment",
     "recommendation": "50% capital. Only A-grade setups. Avoid extended names.",
     "flippedSessionsAgo": 0,
     "previousRegime": "CHOP",
-    "asOf": "2026-12-24T07:01:18.461Z",
+    "asOf": "2026-12-24T07:25:38.368Z",
     "dataSource": "nse",
     "status": "live",
     "sources": {
       "kite": {
-        "tried": true,
+        "tried": false,
         "ok": false,
-        "reason": "Kite historical fetch failed (insufficient permission or token expired)"
+        "reason": "not connected to Zerodha"
       },
       "yahoo": {
         "tried": true,
@@ -49,5 +49,5 @@
       }
     }
   },
-  "at": 1798095678461
+  "at": 1798097138368
 }
