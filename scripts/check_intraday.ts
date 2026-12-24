@@ -14,6 +14,16 @@ const check = (name: string, cond: boolean, detail = "") => {
 };
 const r = (n: number | null | undefined) => (n == null ? null : Math.round(n * 10000) / 10000);
 
+// ---------- 0. offset pin (would have caught the 330s constant bug) ----------
+// These assertions use TRUE UTC epochs (no IST_OFFSET_S involvement), so a
+// wrong constant can no longer cancel itself out the way it did in bar().
+check("IST_OFFSET_S = 5h30m in seconds", IST_OFFSET_S === 19800);
+const realEpoch0915 = Math.floor(Date.UTC(2026, 11, 23, 3, 45, 0) / 1000); // 09:15 IST = 03:45 UTC
+import { istMinuteOfDay, istClock, istDayKey } from "../src/lib/intraday";
+check("istMinuteOfDay(true epoch) = 555", istMinuteOfDay(realEpoch0915) === 555);
+check("istClock(true epoch) = 09:15", istClock(realEpoch0915) === "09:15");
+check("istDayKey(true epoch) = session date", istDayKey(realEpoch0915) === "2026-12-23");
+
 /** Build one 5m bar from an IST wall-clock start ("09:15" on "2026-12-23"). */
 const bar = (date: string, hm: string, o: number, h: number, l: number, c: number, v: number): Bar => {
   const [y, mo, d] = date.split("-").map(Number);

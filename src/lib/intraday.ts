@@ -19,7 +19,10 @@
 
 export type Bar = { t: number; o: number; h: number; l: number; c: number; v: number };
 
-export const IST_OFFSET_S = 5 * 60 + 30; // 19800 s
+// IST = UTC + 5h30m = +19800 SECONDS. (Written as (h*60+m)*60 on purpose —
+// 5*60+30 reads like "5h30m" but equals 330 s, which silently shifts every IST
+// conversion by 5h25m and empties the opening range. Guarded by a unit check.)
+export const IST_OFFSET_S = (5 * 60 + 30) * 60; // 19800 s = 5h30m
 export const SESSION_START_MIN = 9 * 60 + 15; // 555
 export const OR_END_MIN = 9 * 60 + 30; // 570
 export const ENTRY_CUTOFF_MIN = 14 * 60 + 30; // 870
