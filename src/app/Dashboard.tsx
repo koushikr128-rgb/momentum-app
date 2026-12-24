@@ -1204,10 +1204,12 @@ export default function Home() {
     try { localStorage.setItem("nifty_telegram", JSON.stringify(telegramConfig)); } catch {}
   }, [telegramConfig, hydrated]);
 
-  const sendTelegramAlert = useCallback(async (message: string) => {
-    if (!telegramConfig.enabled || !telegramConfig.botToken || !telegramConfig.chatId) return;
+  const sendTelegramAlert = useCallback(async (message: string): Promise<{ ok: boolean; error?: string }> => {
+    if (!telegramConfig.enabled || !telegramConfig.botToken || !telegramConfig.chatId) {
+      return { ok: false, error: "Telegram is off — enable the toggle and save the bot token + chat ID first" };
+    }
     try {
-      await fetch(`/api/telegram-alert`, {
+      const res = await fetch(`/api/telegram-alert`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -1216,7 +1218,14 @@ export default function Home() {
           message,
         }),
       });
-    } catch {}
+      const j = await res.json().catch(() => ({} as any));
+      if (!res.ok || !j.success) {
+        return { ok: false, error: j.error || `HTTP ${res.status}` };
+      }
+      return { ok: true };
+    } catch (e: any) {
+      return { ok: false, error: e?.message || "network error" };
+    }
   }, [telegramConfig]);
 
   // Send alert when screen completes with new A+ stocks
@@ -4836,7 +4845,7 @@ function TradeJournalCard({ closedTrades, deleteClosedTrade, clearClosedTrades }
 function TelegramSettingsCard({ config, setConfig, sendAlert }: {
   config: { botToken: string; chatId: string; enabled: boolean };
   setConfig?: (v: { botToken: string; chatId: string; enabled: boolean }) => void;
-  sendAlert?: (message: string) => void;
+  sendAlert?: (message: string) => Promise<{ ok: boolean; error?: string }> | void;
 }) {
   const [sending, setSending] = useState(false);
   const handleTest = async () => {
@@ -4845,10 +4854,26 @@ function TelegramSettingsCard({ config, setConfig, sendAlert }: {
       toast({ title: "Missing config", description: "Enter your Bot Token and Chat ID first.", variant: "destructive" });
       return;
     }
+    if (!config.enabled) {
+      toast({ title: "Telegram is off", description: "Turn the Enabled toggle on, then send the test again.", variant: "destructive" });
+      return;
+    }
     setSending(true);
     try {
-      await sendAlert("✅ Test alert from Momentum Dashboard!");
-      toast({ title: "Test alert sent", description: "Check your Telegram chat for the message." });
+      const r = await sendAlert("✅ Test alert from Momentum Dashboard!");
+      if (r?.ok) {
+        toast({ title: "Test alert sent", description: "Check your Telegram chat for the message." });
+        return;
+      }
+      // surface the real reason (bad token / chat not started / blocked bot …)
+      const err = r?.error || "unknown error";
+      const low = err.toLowerCase();
+      let hint = err;
+      if (low.includes("401") || low.includes("unauthorized")) hint = "Invalid bot token — re-copy it from @BotFather.";
+      else if (low.includes("chat not found")) hint = "Chat ID is wrong — or you haven't sent /start to your bot yet (bots can't initiate chats).";
+      else if (low.includes("403") || low.includes("forbidden")) hint = "The bot can't message this chat — unblock the bot or send /start to it first.";
+      else if (low.includes("429")) hint = "Telegram rate limit — wait a moment and try again.";
+      toast({ title: "Failed to send", description: hint, variant: "destructive" });
     } catch {
       toast({ title: "Failed to send", description: "Check your bot token and chat ID.", variant: "destructive" });
     } finally {
