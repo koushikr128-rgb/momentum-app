@@ -249,11 +249,9 @@ def _with_synthetic_today(df: pd.DataFrame, price: float, today_ts) -> pd.DataFr
 # universe / mcap lookup (same CSV the Yahoo backend uses)
 # ----------------------------------------------------------------------------
 def _mcap_lookup() -> dict:
-    # Nifty 500 is the tracked universe; fall back to the 750 total-market CSV
-    # if the 500 file is missing. mcap/sector columns come from the same
-    # NSE-CSV layout either way.
-    p500 = os.path.join(BASE, "data", "nifty500.csv")
-    p = p500 if os.path.exists(p500) else os.path.join(BASE, "data", "nifty750.csv")
+    # Nifty 750 total market is the tracked universe (the 500 file exists as a
+    # fallback for the intraday scanner, but screen/shorts/breadth stay on 750).
+    p = os.path.join(BASE, "data", "nifty750.csv")
     lookup = {}
     if os.path.exists(p):
         with open(p, "r", encoding="utf-8-sig") as f:

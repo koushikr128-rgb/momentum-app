@@ -6213,7 +6213,7 @@ function ShortsPanel({ shorts, runningShorts, regime, onAnalyze, onRunShorts, sp
                 </>
               ) : (
                 <>
-                  Full <b>Nifty 500</b> market scanned — cash-market shorts are <b>intraday-only</b>; overnight short exposure needs <b>F&amp;O</b> (or SLB).
+                  Full <b>Nifty 750</b> market scanned — cash-market shorts are <b>intraday-only</b>; overnight short exposure needs <b>F&amp;O</b> (or SLB).
                   The F&amp;O column flags candidates from NSE&apos;s contract file when reachable; verify tradability before holding a short overnight.
                 </>
               )}
@@ -6477,7 +6477,7 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
               <div className="min-w-0">
                 <CardTitle className="text-sm">Intraday ORB — Long &amp; Short Signals</CardTitle>
                 <CardDescription className="text-xs">
-                  Opening Range Breakout on the Nifty 500 — 5-minute closes, VWAP-filtered, machine-checked levels; F&amp;O names are futures-shortable
+                  Opening Range Breakout on the Nifty 750 total market — 5-minute closes, VWAP-filtered, machine-checked levels; F&amp;O names are futures-shortable
                 </CardDescription>
               </div>
             </div>
@@ -6534,7 +6534,7 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
           )}
           {intraday?.counts && (
             <div className="text-[10px] text-muted-foreground">
-              {intraday.counts.withData}/{intraday.counts.scanned} Nifty-500 stocks · {intraday.counts.longs} long · {intraday.counts.shorts} short · {intraday.counts.stopped} stopped · {intraday.counts.armed} armed · {intraday.counts.invalid} chop{intraday.counts.extended ? ` · ${intraday.counts.extended} extended (skipped)` : ""}{intraday.counts.failed ? ` · ${intraday.counts.failed} fetch failed` : ""}
+              {intraday.counts.withData}/{intraday.counts.scanned} Nifty-750 stocks · {intraday.counts.longs} long · {intraday.counts.shorts} short · {intraday.counts.stopped} stopped · {intraday.counts.armed} armed · {intraday.counts.invalid} chop{intraday.counts.extended ? ` · ${intraday.counts.extended} extended (skipped)` : ""}{intraday.counts.failed ? ` · ${intraday.counts.failed} fetch failed` : ""}
               {intraday.elapsedMs != null ? ` · ${(intraday.elapsedMs / 1000).toFixed(1)}s scan` : ""}
             </div>
           )}
@@ -6544,7 +6544,7 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
       {!intraday && !runningIntraday && (
         <Card>
           <CardContent className="py-8 text-center text-xs text-muted-foreground">
-            No intraday scan yet — run one to see ORB long/short triggers across the Nifty 500.
+            No intraday scan yet — run one to see ORB long/short triggers across the Nifty 750 total market.
           </CardContent>
         </Card>
       )}

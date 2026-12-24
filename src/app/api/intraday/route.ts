@@ -52,8 +52,8 @@ const NIFTY500_PATH = path.join(process.cwd(), "data", "nifty500.csv");
 const NIFTY750_PATH = path.join(process.cwd(), "data", "nifty750.csv");
 const REGIME_CACHE_PATH = path.join(process.cwd(), "data", "regime_cache.json");
 
-// Scan tuning: ~500 Nifty-500 symbols × 1d at concurrency 8 (the 218-symbol
-// F&O scans ran ~2-3 s, 750 ran ~7 s, so budget ~5-20 s); RVOL pass is 48
+// Scan tuning: ~750 Nifty-750 symbols × 1d at concurrency 8 (the 218-symbol
+// F&O scans ran ~2-3 s, 750 ran ~6-8 s, so budget ~5-30 s); RVOL pass is 48
 // more calls ≈ 5 s. SCAN_DEADLINE_MS caps the whole scan: if Yahoo starts
 // throttling (every fetch timing out), the scan returns partial results with
 // failed>0 instead of hanging for many minutes.
@@ -67,7 +67,7 @@ const cache = new Map<string, CacheEntry>();
 let lastSuccessful: CacheEntry | null = null;
 let refreshing: Promise<void> | null = null;
 // Even explicit (sync=1) runs reuse a scan this fresh — rapid re-clicks must
-// not hammer Yahoo with back-to-back 500-symbol scans.
+// not hammer Yahoo with back-to-back 750-symbol scans.
 const MIN_RESCAN_MS = 30_000;
 
 async function persistToDisk(data: any) {
@@ -87,9 +87,8 @@ function loadFoSymbols(): string[] {
   }
 }
 
-// Nifty 500: the tracked universe (col 3 of the NSE total-market layout, or
-// col 1 of a Symbol-only layout — detected from the header). Falls back to
-// the 750 total-market CSV, then the F&O list, so the scanner stays up.
+// CSV symbol loader (col 3 of the NSE total-market layout, or col 1 of a
+// Symbol-only layout — detected from the header).
 function loadCsvSymbols(p: string): string[] {
   try {
     const lines = fs.readFileSync(p, "utf-8").split("\n");
@@ -204,14 +203,14 @@ async function computeIntraday(): Promise<any> {
   const start = Date.now();
   const deadline = start + SCAN_DEADLINE_MS;
   const foSet = loadFoSet();
-  const nifty500 = loadNifty500Symbols();
   const nifty750 = loadCsvSymbols(NIFTY750_PATH);
-  const symbols = nifty500.length > 0 ? nifty500 : nifty750.length > 0 ? nifty750 : loadFoSymbols(); // 500 → 750 → F&O
+  const nifty500 = loadNifty500Symbols();
+  const symbols = nifty750.length > 0 ? nifty750 : nifty500.length > 0 ? nifty500 : loadFoSymbols(); // 750 → 500 → F&O
   if (symbols.length === 0) {
-    return { error: "Universe unavailable (data/nifty750.csv and data/fo_lots.json missing)", signals: [], counts: {}, runAt: new Date().toISOString() };
+    return { error: "Universe unavailable (data/nifty750.csv / data/nifty500.csv / data/fo_lots.json all missing)", signals: [], counts: {}, runAt: new Date().toISOString() };
   }
 
-  // ---- Pass 1: today's 5m bars for the whole Nifty-500 universe ----
+  // ---- Pass 1: today's 5m bars for the whole Nifty-750 universe ----
   const pass1 = await mapLimit(symbols, SCAN_CONCURRENCY, async (sym) => {
     if (Date.now() > deadline) return { sym, bars: [], prevClose: null, ok: false };
     const { bars, prevClose, ok } = await fetchYahooChart(`${sym}.NS`, "5m", "1d");
