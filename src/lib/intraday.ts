@@ -71,6 +71,7 @@ export type Signal = {
   rMultiple: number | null; // (ltp − entry) / risk — live mark for triggered trades
   distancePct: number | null; // armed only: % move to the nearer breakout level
   lastBarTime: string | null; // IST HH:MM of the last bar seen
+  fno?: boolean; // in the NSE F&O list → shortable overnight via futures (metadata set by the route)
 };
 
 // ---- IST helpers (Yahoo bar timestamps are epoch SECONDS at bar START) ----

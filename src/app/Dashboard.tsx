@@ -137,6 +137,7 @@ type IntradaySignal = {
   rMultiple: number | null;
   distancePct: number | null;
   lastBarTime: string | null;
+  fno?: boolean; // in the NSE F&O list → shortable overnight via futures
 };
 
 type IntradayResponse = {
@@ -362,7 +363,7 @@ export default function Home() {
 
   // ===== Breakdown / short-candidates screener state =====
   const [shorts, setShorts] = useState<ShortsResponse | null>(null);
-  const [shortsFnoOnly, setShortsFnoOnly] = useState(true); // F&O-only: only overnight-shortable names
+  const [shortsFnoOnly, setShortsFnoOnly] = useState(false); // default: full Nifty 750 market; toggle = overnight-shortable F&O names only
   const [shortsSpark, setShortsSpark] = useState<Record<string, number[]>>({});
   const shortsRef = useRef<ShortsResponse | null>(null);
   const bgPollRef = useRef<ReturnType<typeof setTimeout> | null>(null); // in-flight background-refresh poll
@@ -6210,7 +6211,7 @@ function ShortsPanel({ shorts, runningShorts, regime, onAnalyze, onRunShorts, sp
                 </>
               ) : (
                 <>
-                  NSE cash shorts are <b>intraday-only</b> — overnight short exposure needs <b>F&amp;O</b> (or SLB).
+                  Full <b>Nifty 750</b> market scanned — cash-market shorts are <b>intraday-only</b>; overnight short exposure needs <b>F&amp;O</b> (or SLB).
                   The F&amp;O column flags candidates from NSE&apos;s contract file when reachable; verify tradability before holding a short overnight.
                 </>
               )}
@@ -6401,6 +6402,9 @@ function IntradayPositionCard({ s }: { s: IntradaySignal }) {
         <div className="flex items-center gap-1.5 min-w-0">
           <span className="font-semibold text-xs truncate">{s.symbol}</span>
           <IntradayStatusBadge status={s.status} />
+          {s.fno === true && (
+            <span className="text-[8px] font-bold px-1 rounded bg-blue-500/10 text-blue-600 shrink-0" title="NSE F&O — shortable overnight via futures">F&amp;O</span>
+          )}
         </div>
         {s.triggerTime && <span className="text-[9px] text-muted-foreground shrink-0">trig {s.triggerTime}</span>}
       </div>
@@ -6470,7 +6474,7 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
               <div className="min-w-0">
                 <CardTitle className="text-sm">Intraday ORB — Long &amp; Short Signals</CardTitle>
                 <CardDescription className="text-xs">
-                  Opening Range Breakout on the F&amp;O universe — 5-minute closes, VWAP-filtered, machine-checked levels
+                  Opening Range Breakout on the Nifty 750 total market — 5-minute closes, VWAP-filtered, machine-checked levels; F&amp;O names are futures-shortable
                 </CardDescription>
               </div>
             </div>
@@ -6527,7 +6531,7 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
           )}
           {intraday?.counts && (
             <div className="text-[10px] text-muted-foreground">
-              {intraday.counts.withData}/{intraday.counts.scanned} F&amp;O symbols · {intraday.counts.longs} long · {intraday.counts.shorts} short · {intraday.counts.stopped} stopped · {intraday.counts.armed} armed · {intraday.counts.invalid} chop{intraday.counts.failed ? ` · ${intraday.counts.failed} fetch failed` : ""}
+              {intraday.counts.withData}/{intraday.counts.scanned} Nifty-750 stocks · {intraday.counts.longs} long · {intraday.counts.shorts} short · {intraday.counts.stopped} stopped · {intraday.counts.armed} armed · {intraday.counts.invalid} chop{intraday.counts.failed ? ` · ${intraday.counts.failed} fetch failed` : ""}
               {intraday.elapsedMs != null ? ` · ${(intraday.elapsedMs / 1000).toFixed(1)}s scan` : ""}
             </div>
           )}
@@ -6537,7 +6541,7 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
       {!intraday && !runningIntraday && (
         <Card>
           <CardContent className="py-8 text-center text-xs text-muted-foreground">
-            No intraday scan yet — run one to see ORB long/short triggers across the F&amp;O universe.
+            No intraday scan yet — run one to see ORB long/short triggers across the Nifty 750 total market.
           </CardContent>
         </Card>
       )}

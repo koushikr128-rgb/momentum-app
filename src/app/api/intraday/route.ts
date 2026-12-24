@@ -1,5 +1,7 @@
 // GET /api/intraday?sync=1
-// Opening Range Breakout (ORB) intraday long/short signals for the F&O universe.
+// Opening Range Breakout (ORB) intraday long/short signals for the Nifty 750
+// total-market universe — F&O names are flagged (overnight-shortable via
+// futures); cash-market shorts on the rest are intraday-only.
 //
 // Strategy (standard playbook, defaults not advice): 15-min opening range
 // (9:15–9:30 IST); LONG on a 5m close above OR-high + 0.05% AND above VWAP;
@@ -8,7 +10,7 @@
 // src/lib/intraday.ts for the engine and scripts/check_intraday.ts for proof.
 //
 // Data: Yahoo chart 5m bars (same endpoint the regime route trusts).
-//   Pass 1 — today (range=1d) for every F&O symbol: OR, VWAP, signal state.
+//   Pass 1 — today (range=1d) for every Nifty-750 symbol: OR, VWAP, signal state.
 //   Pass 2 — range=5d for the top ~48 candidates by OR-window turnover, for a
 //            real RVOL baseline (same-time-of-day volume from prior sessions).
 // Same market-hours TTL, background refresh and disk persistence as /api/shorts.
@@ -46,10 +48,12 @@ function isNseOpen(now = new Date()): boolean {
 
 const PUBLISHED_PATH = path.join(process.cwd(), "data", "latest_intraday.json");
 const FO_LOTS_PATH = path.join(process.cwd(), "data", "fo_lots.json");
+const NIFTY750_PATH = path.join(process.cwd(), "data", "nifty750.csv");
 const REGIME_CACHE_PATH = path.join(process.cwd(), "data", "regime_cache.json");
 
-// Scan tuning: 218 F&O symbols × 1d at concurrency 8 ≈ 15-25 s; RVOL pass is
-// 48 more calls ≈ 5 s. SCAN_DEADLINE_MS caps the whole scan: if Yahoo starts
+// Scan tuning: ~750 Nifty-Total-Market symbols × 1d at concurrency 8 (the
+// 218-symbol F&O scans ran ~2-3 s, so budget ~8-30 s); RVOL pass is 48 more
+// calls ≈ 5 s. SCAN_DEADLINE_MS caps the whole scan: if Yahoo starts
 // throttling (every fetch timing out), the scan returns partial results with
 // failed>0 instead of hanging for many minutes.
 const SCAN_CONCURRENCY = 8;
@@ -62,7 +66,7 @@ const cache = new Map<string, CacheEntry>();
 let lastSuccessful: CacheEntry | null = null;
 let refreshing: Promise<void> | null = null;
 // Even explicit (sync=1) runs reuse a scan this fresh — rapid re-clicks must
-// not hammer Yahoo with back-to-back 218-symbol scans.
+// not hammer Yahoo with back-to-back 750-symbol scans.
 const MIN_RESCAN_MS = 30_000;
 
 async function persistToDisk(data: any) {
@@ -79,6 +83,33 @@ function loadFoSymbols(): string[] {
     return syms.filter((s) => /^[A-Z0-9&\-]+$/.test(s));
   } catch {
     return [];
+  }
+}
+
+// Nifty Total Market (750): the widest tracked universe — col 3 of the NSE
+// CSV (data/nifty750.csv). Falls back to the F&O list if the CSV disappears,
+// so the scanner stays up.
+function loadNifty750Symbols(): string[] {
+  try {
+    const rows = fs.readFileSync(NIFTY750_PATH, "utf-8").split("\n");
+    const seen = new Set<string>();
+    for (const row of rows.slice(1)) { // skip header
+      const sym = (row.split(",")[2] || "").trim();
+      if (/^[A-Z0-9&\-]+$/.test(sym) && sym !== "NSETEST") seen.add(sym);
+    }
+    return [...seen];
+  } catch {
+    return [];
+  }
+}
+
+// F&O names for the futures-shortable badge (same file the old universe used).
+function loadFoSet(): Set<string> {
+  try {
+    const j = JSON.parse(fs.readFileSync(FO_LOTS_PATH, "utf-8"));
+    return new Set(((j.symbols || []) as string[]).filter((s) => /^[A-Z0-9&\-]+$/.test(s)));
+  } catch {
+    return new Set();
   }
 }
 
@@ -165,12 +196,14 @@ function indexPulse(bars: Bar[], prevClose: number | null) {
 async function computeIntraday(): Promise<any> {
   const start = Date.now();
   const deadline = start + SCAN_DEADLINE_MS;
-  const symbols = loadFoSymbols();
+  const foSet = loadFoSet();
+  const nifty750 = loadNifty750Symbols();
+  const symbols = nifty750.length > 0 ? nifty750 : loadFoSymbols(); // CSV first, F&O fallback
   if (symbols.length === 0) {
-    return { error: "F&O universe unavailable (data/fo_lots.json missing)", signals: [], counts: {}, runAt: new Date().toISOString() };
+    return { error: "Universe unavailable (data/nifty750.csv and data/fo_lots.json missing)", signals: [], counts: {}, runAt: new Date().toISOString() };
   }
 
-  // ---- Pass 1: today's 5m bars for the whole F&O universe ----
+  // ---- Pass 1: today's 5m bars for the whole Nifty-750 universe ----
   const pass1 = await mapLimit(symbols, SCAN_CONCURRENCY, async (sym) => {
     if (Date.now() > deadline) return { sym, bars: [], prevClose: null, ok: false };
     const { bars, prevClose, ok } = await fetchYahooChart(`${sym}.NS`, "5m", "1d");
@@ -191,6 +224,7 @@ async function computeIntraday(): Promise<any> {
     const priorSessions = sessions.slice(0, -1);
     const sig = orbSignal(p.sym, todaySession, priorSessions, p.prevClose);
     if (!sig) continue;
+    sig.fno = foSet.has(sig.symbol);
     signals.push(sig);
     if ((sig.orTurnover ?? 0) > 0) {
       orRanked.push({ sym: p.sym, turnover: sig.orTurnover!, bars: p.bars, priorSessions, prevClose: p.prevClose });
@@ -212,7 +246,7 @@ async function computeIntraday(): Promise<any> {
     const sig = orbSignal(cand.sym, todaySession, priors, cand.prevClose);
     if (!sig) return;
     const idx = signals.findIndex((s) => s.symbol === cand.sym);
-    if (idx >= 0) signals[idx] = sig;
+    if (idx >= 0) { sig.fno = foSet.has(sig.symbol); signals[idx] = sig; }
   });
 
   // ---- Index pulse + regime gate ----
