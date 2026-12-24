@@ -322,6 +322,17 @@ const fmtISTTime = (d: string | Date) => new Date(d).toLocaleTimeString("en-IN",
 const fmtISTDateTime = (d: string | Date) => new Date(d).toLocaleString("en-IN", { timeZone: IST, day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
 const fmtISTDate = (d: string | Date) => new Date(d).toLocaleDateString("en-IN", { timeZone: IST, day: "2-digit", month: "short", year: "numeric" });
 const fmtISTDateShort = (d: string | Date) => new Date(d).toLocaleDateString("en-IN", { timeZone: IST, day: "2-digit", month: "short" });
+// Scan-clock label: always IST regardless of the viewer's machine timezone,
+// with the date folded in when the run wasn't today (IST) — a cached weekend
+// snapshot must not read like this morning.
+const fmtISTClock = (d: string | Date) => {
+  const dt = new Date(d);
+  if (isNaN(dt.getTime())) return "";
+  const time = fmtISTTime(dt);
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: IST });
+  const runDay = dt.toLocaleDateString("en-CA", { timeZone: IST });
+  return runDay === today ? time : `${fmtISTDateShort(dt)} ${time}`;
+};
 
 const AUTO_REFRESH_OPTIONS = [
   { value: 15, label: "15 minutes" },
@@ -653,7 +664,7 @@ export default function Home() {
             // Live scan failed — server fell back to the last snapshot. Say so
             // first: a sync response can ALSO be a live-blocked fallback (first
             // load with every live source down), so check liveBlocked before sync.
-            ? `⚠️ Live scan failed — still showing the ${new Date(data.runAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })} snapshot. Retried automatically on next load.`
+            ? `⚠️ Live scan failed — still showing the ${fmtISTDateShort(data.runAt)} snapshot. Retried automatically on next load.`
             : (data as any).sync
               ? `✅ Live data — ${data.top10.length} stocks in Top ${n}`
               : `${data.top10.length} stocks in Top ${n}`;
@@ -6145,7 +6156,7 @@ function ShortsPanel({ shorts, runningShorts, regime, onAnalyze, onRunShorts, sp
     : regimeName.includes("BULL")
     ? { text: "BULL regime — counter-trend shorts only: quarter size, tight stops", tone: "text-emerald-600 dark:text-emerald-400" }
     : null;
-  const runAt = shorts?.runAt ? new Date(shorts.runAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : null;
+  const runAt = shorts?.runAt ? fmtISTClock(shorts.runAt) : null;
 
   return (
     <div className="space-y-3">
@@ -6173,7 +6184,7 @@ function ShortsPanel({ shorts, runningShorts, regime, onAnalyze, onRunShorts, sp
               </button>
               {runAt && (
                 <span className="text-[10px] text-muted-foreground hidden sm:inline">
-                  {runAt}{shorts?.cached ? " · cached" : ""}{shorts?.refreshing ? " · refreshing…" : ""}
+                  {runAt} IST{shorts?.cached ? " · cached" : ""}{shorts?.refreshing ? " · refreshing…" : ""}
                 </span>
               )}
               <Button onClick={onRunShorts} disabled={runningShorts} size="sm" className="h-7 px-2.5 text-[11px]">
@@ -6445,7 +6456,7 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
     ? { text: "BULL regime — favor longs above VWAP; shorts quarter size, tight stops", tone: "text-emerald-600 dark:text-emerald-400" }
     : null;
 
-  const runAt = intraday?.runAt ? new Date(intraday.runAt).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : null;
+  const runAt = intraday?.runAt ? fmtISTClock(intraday.runAt) : null;
   const phase = intraday?.session?.phase;
   const nifty = intraday?.nifty;
 
@@ -6471,7 +6482,7 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
               )}
               {runAt && (
                 <span className="text-[10px] text-muted-foreground hidden sm:inline">
-                  {runAt}{intraday?.cached ? " · cached" : ""}{intraday?.stale ? " · stale" : ""}{intraday?.refreshing ? " · refreshing…" : ""}
+                  {runAt} IST{intraday?.cached ? " · cached" : ""}{intraday?.stale ? " · stale" : ""}{intraday?.refreshing ? " · refreshing…" : ""}
                 </span>
               )}
               <Button onClick={onRunIntraday} disabled={runningIntraday} size="sm" className="h-7 px-2.5 text-[11px]">
