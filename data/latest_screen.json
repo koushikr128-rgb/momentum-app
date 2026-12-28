@@ -9,11 +9,15 @@
   "passedData": 729,
   "passedTech": 149,
   "passedMc": 149,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
   "top10": [
     {
       "symbol": "AEGISVOPAK",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 322.3,
       "dma50": 279.4352,
@@ -79,6 +83,39 @@
       "vsaTag": "ACCUM",
       "bollingerWidth": 11.964443765184766,
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
+      "currentPrice": 319.85,
+      "dma50": 279.38620000000003,
+      "dma200": 249.97709999999998,
+      "dma20": 307.36800000000005,
+      "rsi14": 70.10856395105142,
+      "avgVolume30d": 860186.3666666667,
+      "ret1wPct": 2.5488938762423974,
+      "ret1mPct": 15.00017977204906,
+      "ret3mPct": 6.121433311214353,
+      "ret6mPct": 37.41622271868019,
+      "annVolPct": 44.572931003975555,
+      "sharpe": 1.647217465870677,
+      "high52w": 320,
+      "low52w": 161.65,
+      "pctBelowHigh": -0.046874999999990674,
+      "pctAboveLow": 97.86575935663471,
+      "pctAbove200dma": 27.951720377586597,
+      "momentumScore": 45.11571012656544,
+      "signalScore": 94,
+      "setupType": "TIGHTENING",
+      "setupGrade": "A+",
+      "entryPrice": 319.85,
+      "addPrice": 307.36800000000005,
+      "stopPrice": 271.1758,
+      "target1": 392.8613000000001,
+      "target2": 441.5355000000001,
+      "riskReward": 2.5,
+      "volMult": 3.6425720412937066,
+      "pctAbove20dma": 4.060930220452352,
+      "vsaTag": "ACCUM",
+      "bollingerWidth": 11.964443765184766,
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "bbWidth6mPct": 3.8461538461538463,
       "longName": "Aegis Vopak Terminals Ltd.",
       "sector": "Oil Gas & Consumable Fuels",
@@ -87,6 +124,7 @@
       "rank": 1
     },
     {
+<<<<<<< HEAD
 <<<<<<< HEAD
       "symbol": "COHANCE",
       "lastDate": "2026-12-24",
@@ -197,11 +235,47 @@
       "vsaTag": "ACCUM",
       "bollingerWidth": 14.076126040651893,
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
+      "symbol": "LUMAXTECH",
+      "lastDate": "2026-12-24",
+      "currentPrice": 2606.7,
+      "dma50": 2237.24,
+      "dma200": 1845.787,
+      "dma20": 2418.4,
+      "rsi14": 67.35569040684432,
+      "avgVolume30d": 128610.63333333333,
+      "ret1wPct": 6.932764491118681,
+      "ret1mPct": 9.231478377472335,
+      "ret3mPct": 23.16669816669816,
+      "ret6mPct": 63.18392387629896,
+      "annVolPct": 49.080647893385546,
+      "sharpe": 2.2335893788773262,
+      "high52w": 2606.7,
+      "low52w": 1324.8,
+      "pctBelowHigh": 0,
+      "pctAboveLow": 96.76177536231883,
+      "pctAbove200dma": 41.224312447752624,
+      "momentumScore": 52.28859253187795,
+      "signalScore": 91,
+      "setupType": "BREAKOUT",
+      "setupGrade": "A+",
+      "entryPrice": 2606.7,
+      "addPrice": 2418.4,
+      "stopPrice": 2299,
+      "target1": 3068.2499999999995,
+      "target2": 3529.7999999999993,
+      "riskReward": 3,
+      "volMult": 1.5629699998715485,
+      "pctAbove20dma": 7.786139596427377,
+      "vsaTag": "ACCUM",
+      "bollingerWidth": 14.076126040651893,
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "bbWidth6mPct": 38.46153846153847,
       "longName": "Lumax Auto Technologies Ltd.",
       "sector": "Automobile and Auto Components",
       "industry": "Automobile and Auto Components",
       "marketCapCr": 13487.73,
+<<<<<<< HEAD
 <<<<<<< HEAD
       "rank": 3
     },
@@ -318,6 +392,85 @@
       "vsaTag": "NEUTRAL",
       "bollingerWidth": 10.2180110138793,
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
+      "rank": 2
+    },
+    {
+      "symbol": "PHOENIXLTD",
+      "lastDate": "2026-12-24",
+      "currentPrice": 2297.5,
+      "dma50": 2148.062,
+      "dma200": 1913.5220000000002,
+      "dma20": 2266.565,
+      "rsi14": 56.80610252597967,
+      "avgVolume30d": 726307.8666666667,
+      "ret1wPct": -0.36860364267129464,
+      "ret1mPct": 0.5250492233646931,
+      "ret3mPct": 17.61543974608375,
+      "ret6mPct": 24.08187513501836,
+      "annVolPct": 29.274507020434797,
+      "sharpe": 1.6204022707704422,
+      "high52w": 2331.6,
+      "low52w": 1477.4,
+      "pctBelowHigh": -1.4625150111511331,
+      "pctAboveLow": 55.50967916610261,
+      "pctAbove200dma": 20.066557896904236,
+      "momentumScore": 38.97613158452451,
+      "signalScore": 91,
+      "setupType": "PULLBACK",
+      "setupGrade": "A+",
+      "entryPrice": 2297.5,
+      "addPrice": 2266.565,
+      "stopPrice": 2232.566525,
+      "target1": 2394.9002124999997,
+      "target2": 2459.8336874999995,
+      "riskReward": 2.5,
+      "volMult": 2.52343694488656,
+      "pctAbove20dma": 1.3648406288811366,
+      "vsaTag": "ACCUM",
+      "bollingerWidth": 6.764081350607311,
+      "bbWidth6mPct": 23.076923076923077,
+      "longName": "Phoenix Mills Ltd.",
+      "sector": "Realty",
+      "industry": "Realty",
+      "marketCapCr": 69031.83,
+      "rank": 3
+    },
+    {
+      "symbol": "KALYANKJIL",
+      "lastDate": "2026-12-24",
+      "currentPrice": 718.7,
+      "dma50": 630.6750000000001,
+      "dma200": 511.66074999999995,
+      "dma20": 697.8824999999999,
+      "rsi14": 59.80517969704342,
+      "avgVolume30d": 15109175,
+      "ret1wPct": 1.6548797736916532,
+      "ret1mPct": 12.940991592676987,
+      "ret3mPct": 23.25501629223119,
+      "ret6mPct": 92.62932189761459,
+      "annVolPct": 53.07098352327524,
+      "sharpe": 2.7318230736881404,
+      "high52w": 725.8,
+      "low52w": 330.8,
+      "pctBelowHigh": -0.9782309176081472,
+      "pctAboveLow": 117.26118500604596,
+      "pctAbove200dma": 40.46416497650056,
+      "momentumScore": 58.32863501858818,
+      "signalScore": 91,
+      "setupType": "PULLBACK",
+      "setupGrade": "A+",
+      "entryPrice": 718.7,
+      "addPrice": 697.8824999999999,
+      "stopPrice": 687.4142625,
+      "target1": 765.6286062500002,
+      "target2": 796.9143437500003,
+      "riskReward": 2.5,
+      "volMult": 0.9400889650737546,
+      "pctAbove20dma": 2.9829520012323085,
+      "vsaTag": "NEUTRAL",
+      "bollingerWidth": 10.2180110138793,
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "bbWidth6mPct": 19.230769230769234,
       "longName": "Kalyan Jewellers India Ltd.",
       "sector": "Consumer Durables",
@@ -328,6 +481,7 @@
     {
       "symbol": "JYOTICNC",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 1176,
       "dma50": 1060.9669999999999,
@@ -375,6 +529,22 @@
       "sharpe": 2.285627878498095,
       "high52w": 1196.1,
       "low52w": 585.5,
+=======
+      "currentPrice": 1164.5,
+      "dma50": 1060.737,
+      "dma200": 877.5165000000001,
+      "dma20": 1154.0725,
+      "rsi14": 56.504772802539115,
+      "avgVolume30d": 524872.3333333334,
+      "ret1wPct": 0.04295532646048095,
+      "ret1mPct": 14.25627943485086,
+      "ret3mPct": 7.396476989762979,
+      "ret6mPct": 57.43932941256,
+      "annVolPct": 43.966196983900694,
+      "sharpe": 2.285627878498095,
+      "high52w": 1196.1,
+      "low52w": 585.5,
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "pctBelowHigh": -2.6419195719421418,
       "pctAboveLow": 98.88983774551664,
       "pctAbove200dma": 32.70405741658418,
@@ -392,6 +562,9 @@
       "pctAbove20dma": 0.9035394223499749,
       "vsaTag": "NEUTRAL",
       "bollingerWidth": 12.62280965211299,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "bbWidth6mPct": 19.230769230769234,
       "longName": "Jyoti CNC Automation Ltd.",
@@ -401,6 +574,7 @@
       "rank": 5
     },
     {
+<<<<<<< HEAD
 <<<<<<< HEAD
       "symbol": "PHOENIXLTD",
       "lastDate": "2026-12-24",
@@ -442,6 +616,8 @@
       "marketCapCr": 69031.83,
       "rank": 6
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "symbol": "RUBICON",
       "lastDate": "2026-12-24",
       "currentPrice": 2103.7,
@@ -604,11 +780,15 @@
       "industry": "Healthcare",
       "marketCapCr": 17266.62,
       "rank": 9
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
     },
     {
       "symbol": "CHALET",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 931.3,
       "dma50": 850.7120000000001,
@@ -676,10 +856,45 @@
       "bollingerWidth": 10.420590045414713,
       "bbWidth6mPct": 50,
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
+      "currentPrice": 927.5,
+      "dma50": 850.6360000000001,
+      "dma200": 818.931,
+      "dma20": 891.5449999999998,
+      "rsi14": 67.0729809873921,
+      "avgVolume30d": 197533.96666666667,
+      "ret1wPct": 1.8559191741708725,
+      "ret1mPct": 5.993943203245533,
+      "ret3mPct": 6.322003782885299,
+      "ret6mPct": 14.492038019997523,
+      "annVolPct": 25.632681537055536,
+      "sharpe": 1.1832815793665692,
+      "high52w": 938.3,
+      "low52w": 702.3,
+      "pctBelowHigh": -1.1510177981455816,
+      "pctAboveLow": 32.0660686316389,
+      "pctAbove200dma": 13.257405080525707,
+      "momentumScore": 37.62843888814048,
+      "signalScore": 89,
+      "setupType": "UPTREND",
+      "setupGrade": "A+",
+      "entryPrice": 927.5,
+      "addPrice": 891.5449999999998,
+      "stopPrice": 833.62328,
+      "target1": 1068.3150799999999,
+      "target2": 1190.354816,
+      "riskReward": 2.800000000000001,
+      "volMult": 3.017590383950884,
+      "pctAbove20dma": 4.032886730338925,
+      "vsaTag": "ACCUM",
+      "bollingerWidth": 10.420590045414713,
+      "bbWidth6mPct": 50,
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "Chalet Hotels Ltd.",
       "sector": "Consumer Services",
       "industry": "Consumer Services",
       "marketCapCr": 18181.99,
+<<<<<<< HEAD
 <<<<<<< HEAD
       "rank": 7
     },
@@ -1173,6 +1388,11 @@
       "rank": 10
     },
     {
+=======
+      "rank": 10
+    },
+    {
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "symbol": "ANTHEM",
       "lastDate": "2026-12-24",
       "currentPrice": 1068.9,
@@ -2314,11 +2534,15 @@
       "vsaTag": "NEUTRAL",
       "bollingerWidth": 17.852126465821705,
       "bbWidth6mPct": 69.23076923076923,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "Laurus Labs Ltd.",
       "sector": "Healthcare",
       "industry": "Healthcare",
       "marketCapCr": 107198,
+<<<<<<< HEAD
 <<<<<<< HEAD
       "rank": 19
     },
@@ -2486,6 +2710,8 @@
       "marketCapCr": 19000.53,
       "rank": 23
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "rank": 38
     },
     {
@@ -2774,11 +3000,15 @@
       "industry": "Information Technology",
       "marketCapCr": 80898.85,
       "rank": 45
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
     },
     {
       "symbol": "BBOX",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 1034.95,
       "dma50": 924.6879999999999,
@@ -2812,6 +3042,8 @@
       "vsaTag": "NEUTRAL",
       "bollingerWidth": 33.63525655547639,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 1018.85,
       "dma50": 924.3659999999999,
       "dma200": 807.5090000000001,
@@ -2843,12 +3075,16 @@
       "pctAbove20dma": -0.5400814637110396,
       "vsaTag": "NEUTRAL",
       "bollingerWidth": 33.6535696056227,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "bbWidth6mPct": 88.46153846153845,
       "longName": "Black Box Ltd.",
       "sector": "Information Technology",
       "industry": "Information Technology",
       "marketCapCr": 14134.23,
+<<<<<<< HEAD
 <<<<<<< HEAD
       "rank": 24
     },
@@ -3018,10 +3254,14 @@
 =======
       "rank": 46
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
+      "rank": 46
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
     },
     {
       "symbol": "BEML",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 2414.2,
       "dma50": 2155.464,
@@ -3087,11 +3327,45 @@
       "vsaTag": "NEUTRAL",
       "bollingerWidth": 7.662575749518119,
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
+      "currentPrice": 2379.9,
+      "dma50": 2154.778,
+      "dma200": 1893.2565,
+      "dma20": 2385.41,
+      "rsi14": 56.38077290851917,
+      "avgVolume30d": 1127033.3666666667,
+      "ret1wPct": 2.9056946426255115,
+      "ret1mPct": 16.59318048206937,
+      "ret3mPct": 13.501526135062946,
+      "ret6mPct": 36.728714236470196,
+      "annVolPct": 42.159802531761514,
+      "sharpe": 1.6891005596446882,
+      "high52w": 2467.5,
+      "low52w": 1369.4,
+      "pctBelowHigh": -3.5501519756838906,
+      "pctAboveLow": 73.79144150722945,
+      "pctAbove200dma": 25.70404485604567,
+      "momentumScore": 42.77945627876083,
+      "signalScore": 75,
+      "setupType": "PULLBACK",
+      "setupGrade": "A",
+      "entryPrice": 2379.9,
+      "addPrice": 2385.41,
+      "stopPrice": 2349.6288499999996,
+      "target1": 2425.306725000001,
+      "target2": 2455.5778750000013,
+      "riskReward": 2.5,
+      "volMult": 0.34723440171167125,
+      "pctAbove20dma": -0.2309875451180221,
+      "vsaTag": "NEUTRAL",
+      "bollingerWidth": 7.662575749518119,
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "bbWidth6mPct": 3.8461538461538463,
       "longName": "BEML Ltd.",
       "sector": "Capital Goods",
       "industry": "Capital Goods",
       "marketCapCr": 16343.8,
+<<<<<<< HEAD
 <<<<<<< HEAD
       "rank": 29
     },
@@ -4035,6 +4309,93 @@
       "rank": 49
     },
     {
+=======
+      "rank": 47
+    },
+    {
+      "symbol": "IGIL",
+      "lastDate": "2026-12-24",
+      "currentPrice": 466.45,
+      "dma50": 425.88,
+      "dma200": 362.94449999999995,
+      "dma20": 471.65250000000003,
+      "rsi14": 54.427429020569214,
+      "avgVolume30d": 1569035.2666666666,
+      "ret1wPct": 0.4414298018949214,
+      "ret1mPct": 7.849710982658964,
+      "ret3mPct": 42.667074476219604,
+      "ret6mPct": 31.338870899619884,
+      "annVolPct": 38.143690244962116,
+      "sharpe": 1.6162467420622757,
+      "high52w": 500.15,
+      "low52w": 291,
+      "pctBelowHigh": -6.737978606418071,
+      "pctAboveLow": 60.29209621993126,
+      "pctAbove200dma": 28.51827207741131,
+      "momentumScore": 42.65418588004812,
+      "signalScore": 74,
+      "setupType": "PULLBACK",
+      "setupGrade": "B",
+      "entryPrice": 466.45,
+      "addPrice": 471.65250000000003,
+      "stopPrice": 464.5777125,
+      "target1": 469.25843124999994,
+      "target2": 471.1307187499999,
+      "riskReward": 2.5,
+      "volMult": 0.419877050720196,
+      "pctAbove20dma": -1.1030366636453848,
+      "vsaTag": "NEUTRAL",
+      "bollingerWidth": 14.298675884798934,
+      "bbWidth6mPct": 61.53846153846154,
+      "longName": "International Gemological Institute Ltd.",
+      "sector": "Services",
+      "industry": "Services",
+      "marketCapCr": 13481.22,
+      "rank": 48
+    },
+    {
+      "symbol": "SHADOWFAX",
+      "lastDate": "2026-12-24",
+      "currentPrice": 314.05,
+      "dma50": 301.469,
+      "dma200": 228.81580000000002,
+      "dma20": 318.7575,
+      "rsi14": 50.04852205865511,
+      "avgVolume30d": 3615435.7,
+      "ret1wPct": -5.4778028592927015,
+      "ret1mPct": 1.4209591474245276,
+      "ret3mPct": 10.952128599187416,
+      "ret6mPct": 41.67456128479272,
+      "annVolPct": 44.542147830191105,
+      "sharpe": 1.7846168234539754,
+      "high52w": 333.55,
+      "low52w": 100.85,
+      "pctBelowHigh": -5.846199970019484,
+      "pctAboveLow": 211.4030738720873,
+      "pctAbove200dma": 37.25013744680217,
+      "momentumScore": 40.99557249385454,
+      "signalScore": 73,
+      "setupType": "PULLBACK",
+      "setupGrade": "B",
+      "entryPrice": 314.05,
+      "addPrice": 318.7575,
+      "stopPrice": 313.9761375,
+      "target1": 314.16079375000004,
+      "target2": 314.23465625000006,
+      "riskReward": 2.5,
+      "volMult": 0.2295563700723564,
+      "pctAbove20dma": -1.4768279962039998,
+      "vsaTag": "NEUTRAL",
+      "bollingerWidth": 9.399741708829273,
+      "bbWidth6mPct": 3.8461538461538463,
+      "longName": "Shadowfax Technologies Ltd.",
+      "sector": "Services",
+      "industry": "Services",
+      "marketCapCr": 16032.35,
+      "rank": 49
+    },
+    {
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "symbol": "PTCIL",
       "lastDate": "2026-12-24",
       "currentPrice": 25495,
@@ -4068,6 +4429,9 @@
       "pctAbove20dma": -1.127560765151292,
       "vsaTag": "NEUTRAL",
       "bollingerWidth": 16.181468202906995,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "bbWidth6mPct": 57.692307692307686,
       "longName": "PTC Industries Ltd.",
@@ -4078,7 +4442,11 @@
     }
   ],
 <<<<<<< HEAD
+<<<<<<< HEAD
   "runAt": "2026-12-24T07:41:23.770843+00:00",
+=======
+  "runAt": "2026-12-24T09:39:14.615422+00:00",
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
 =======
   "runAt": "2026-12-24T09:39:14.615422+00:00",
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
@@ -4087,7 +4455,11 @@
   "liveOverlay": true,
   "liveCount": 50,
 <<<<<<< HEAD
+<<<<<<< HEAD
   "elapsedMs": 41305,
+=======
+  "elapsedMs": 26346,
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
 =======
   "elapsedMs": 26346,
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
@@ -4099,7 +4471,11 @@
     "volMin": 20000
   },
 <<<<<<< HEAD
+<<<<<<< HEAD
   "publishedAt": "2026-12-24T07:41:23.914Z"
+=======
+  "publishedAt": "2026-12-24T09:39:14.732Z"
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
 =======
   "publishedAt": "2026-12-24T09:39:14.732Z"
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)

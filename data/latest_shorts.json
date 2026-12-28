@@ -11,6 +11,7 @@
       "symbol": "GENUSPOWER",
       "lastDate": "2026-12-24",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "currentPrice": 220.7,
       "dma50": 263.89,
       "dma200": 292.67245,
@@ -29,6 +30,8 @@
       "pctAbove200dma": -24.59146735540022,
       "pctAboveLow": 2.698929734760336,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 220.65,
       "dma50": 263.88899999999995,
       "dma200": 292.67220000000003,
@@ -46,6 +49,9 @@
       "pctAbove50dma": -16.38529836408488,
       "pctAbove200dma": -24.608486901044934,
       "pctAboveLow": 2.675663099115866,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 0.8104759683467221,
       "volMult": 3.994402340551132,
@@ -55,17 +61,23 @@
       "setupType": "BREAKDOWN",
       "setupGrade": "A+",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 220.7,
       "addPrice": 243.68750000000006,
       "stopPrice": 238.356,
       "target1": 194.21599999999998,
       "target2": 167.73199999999997,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 220.65,
       "addPrice": 243.68500000000003,
       "stopPrice": 238.30200000000002,
       "target1": 194.17199999999997,
       "target2": 167.69399999999996,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "riskReward": 3,
       "longName": "Genus Power Infrastructures Ltd.",
@@ -78,6 +90,7 @@
     {
       "symbol": "RATEGAIN",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 502.4,
       "dma50": 698.0139999999999,
@@ -97,6 +110,8 @@
       "pctAbove200dma": -32.85493813238764,
       "pctAboveLow": 14.663927878580395,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 502.2,
       "dma50": 698.0099999999999,
       "dma200": 748.2297500000001,
@@ -114,6 +129,9 @@
       "pctAbove50dma": -28.052606696179126,
       "pctAbove200dma": -32.88157815163058,
       "pctAboveLow": 14.618281410475875,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 3,
       "volMult": 2.786308412660636,
@@ -123,6 +141,7 @@
       "setupType": "DOWNTREND",
       "setupGrade": "A+",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 502.4,
       "addPrice": 613.3225,
       "stopPrice": 542.592,
@@ -130,12 +149,17 @@
       "target2": 389.8624,
       "riskReward": 2.7999999999999994,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 502.2,
       "addPrice": 613.3125,
       "stopPrice": 542.376,
       "target1": 441.93600000000004,
       "target2": 389.70720000000006,
       "riskReward": 2.799999999999999,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "Rategain Travel Technologies Ltd.",
       "sector": "Information Technology",
@@ -147,6 +171,7 @@
     {
       "symbol": "WAAREEENER",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 1921.7,
       "dma50": 2358.14,
@@ -177,10 +202,27 @@
       "annVolPct": 30.920336781199182,
       "sharpe": -2.805383955644039,
       "high52w": 3502.9,
+=======
+      "currentPrice": 1918.1,
+      "dma50": 2358.0679999999998,
+      "dma200": 2744.1715000000004,
+      "dma20": 2270.2599999999998,
+      "rsi14": 20.692523027751236,
+      "avgVolume30d": 1153074.4,
+      "ret1wPct": -16.972556488615698,
+      "ret1mPct": -19.404176646077577,
+      "ret3mPct": -23.116081449414793,
+      "annVolPct": 30.920336781199182,
+      "sharpe": -2.805383955644039,
+      "high52w": 3502.9,
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "low52w": 1918.1,
       "pctAbove20dma": -15.51187969659862,
       "pctAbove50dma": -18.65798611405608,
       "pctAbove200dma": -30.102765078640324,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "pctAboveLow": 0,
       "distRatio10d": 3,
@@ -191,17 +233,23 @@
       "setupType": "BREAKDOWN",
       "setupGrade": "A+",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 1921.7,
       "addPrice": 2270.4399999999996,
       "stopPrice": 2075.436,
       "target1": 1691.096,
       "target2": 1460.4919999999997,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 1918.1,
       "addPrice": 2270.2599999999998,
       "stopPrice": 2071.5480000000002,
       "target1": 1687.9279999999994,
       "target2": 1457.755999999999,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "riskReward": 3,
       "longName": "Waaree Energies Ltd.",
@@ -214,6 +262,7 @@
     {
       "symbol": "TECHM",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 892,
       "dma50": 1454.53,
@@ -232,6 +281,8 @@
       "pctAbove50dma": -38.67434841495191,
       "pctAbove200dma": -39.80586717341309,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 891.5,
       "dma50": 1454.52,
       "dma200": 1481.8695,
@@ -248,6 +299,9 @@
       "pctAbove20dma": -9.288861303025053,
       "pctAbove50dma": -38.708302395291916,
       "pctAbove200dma": -39.839506785179125,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "pctAboveLow": 0,
       "distRatio10d": 1.4194642715378327,
@@ -258,6 +312,7 @@
       "setupType": "DOWNTREND",
       "setupGrade": "A+",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 892,
       "addPrice": 982.8149999999999,
       "stopPrice": 963.36,
@@ -265,12 +320,17 @@
       "target2": 692.192,
       "riskReward": 2.7999999999999994,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 891.5,
       "addPrice": 982.79,
       "stopPrice": 962.82,
       "target1": 784.52,
       "target2": 691.8039999999999,
       "riskReward": 2.8,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "Tech Mahindra Ltd.",
       "sector": "Information Technology",
@@ -282,6 +342,7 @@
     {
       "symbol": "M&MFIN",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 254.7,
       "dma50": 280.134,
@@ -300,6 +361,8 @@
       "pctAbove50dma": -9.079226370237114,
       "pctAbove200dma": -20.310685079372526,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 254.6,
       "dma50": 280.132,
       "dma200": 319.61575000000005,
@@ -316,12 +379,16 @@
       "pctAbove20dma": -6.418561911325527,
       "pctAbove50dma": -9.114274699070446,
       "pctAbove200dma": -20.34184798465033,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "pctAboveLow": 0,
       "distRatio10d": 1.2411860195997086,
       "volMult": 2.353757147204762,
       "vsaTag": "ACCUM",
       "breakdownLevel": 256.25,
+<<<<<<< HEAD
 <<<<<<< HEAD
       "shortScore": 91,
       "setupType": "BREAKDOWN",
@@ -332,6 +399,8 @@
       "target1": 224.56773749999994,
       "target2": 194.43547499999988,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "shortScore": 92,
       "setupType": "BREAKDOWN",
       "setupGrade": "A+",
@@ -340,6 +409,9 @@
       "stopPrice": 274.783125,
       "target1": 224.3253125,
       "target2": 194.05062500000003,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "riskReward": 3,
       "longName": "Mahindra & Mahindra Financial Services Ltd.",
@@ -352,6 +424,7 @@
     {
       "symbol": "CREDITACC",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 872.3,
       "dma50": 1030.036,
@@ -370,6 +443,8 @@
       "pctAbove50dma": -15.31363952327881,
       "pctAbove200dma": -31.901040650152634,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 871.35,
       "dma50": 1030.017,
       "dma200": 1280.92525,
@@ -386,12 +461,16 @@
       "pctAbove20dma": -7.87529570354315,
       "pctAbove50dma": -15.404308860921711,
       "pctAbove200dma": -31.974953261324192,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "pctAboveLow": 0,
       "distRatio10d": 3,
       "volMult": 1.2084940497253405,
       "vsaTag": "NEUTRAL",
       "breakdownLevel": 882.25,
+<<<<<<< HEAD
 <<<<<<< HEAD
       "shortScore": 90,
       "setupType": "BREAKDOWN",
@@ -402,6 +481,8 @@
       "target1": 767.6239999999998,
       "target2": 662.9479999999996,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "shortScore": 91,
       "setupType": "BREAKDOWN",
       "setupGrade": "A",
@@ -410,6 +491,9 @@
       "stopPrice": 941.0580000000001,
       "target1": 766.7879999999999,
       "target2": 662.2259999999998,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "riskReward": 3,
       "longName": "CreditAccess Grameen Ltd.",
@@ -463,6 +547,7 @@
       "symbol": "RAMCOCEM",
       "lastDate": "2026-12-24",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "currentPrice": 707.6,
       "dma50": 785.6759999999999,
       "dma200": 884.5695000000001,
@@ -480,6 +565,8 @@
       "pctAbove50dma": -9.937429678391595,
       "pctAbove200dma": -20.00628554341971,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 707.2,
       "dma50": 785.6679999999999,
       "dma200": 884.5675,
@@ -496,6 +583,9 @@
       "pctAbove20dma": -8.888581118730187,
       "pctAbove50dma": -9.987424713746751,
       "pctAbove200dma": -20.051324517348867,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "pctAboveLow": 0,
       "distRatio10d": 3,
@@ -506,17 +596,23 @@
       "setupType": "BREAKDOWN",
       "setupGrade": "A",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 707.6,
       "addPrice": 776.2124999999999,
       "stopPrice": 764.2080000000001,
       "target1": 622.6879999999999,
       "target2": 537.7759999999998,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 707.2,
       "addPrice": 776.1924999999999,
       "stopPrice": 763.7760000000001,
       "target1": 622.336,
       "target2": 537.472,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "riskReward": 3,
       "longName": "The Ramco Cements Ltd.",
@@ -529,6 +625,7 @@
     {
       "symbol": "ARVINDFASN",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 302.35,
       "dma50": 353.85699999999997,
@@ -547,6 +644,8 @@
       "pctAbove50dma": -14.555879917593817,
       "pctAbove200dma": -28.262814109697267,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 302.25,
       "dma50": 353.855,
       "dma200": 421.4685,
@@ -563,6 +662,9 @@
       "pctAbove20dma": -11.106209330539297,
       "pctAbove50dma": -14.583657147701745,
       "pctAbove200dma": -28.286455571412816,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "pctAboveLow": 0,
       "distRatio10d": 3,
@@ -573,17 +675,23 @@
       "setupType": "BREAKDOWN",
       "setupGrade": "A",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 302.35,
       "addPrice": 340.0175,
       "stopPrice": 326.53800000000007,
       "target1": 266.068,
       "target2": 229.7859999999999,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 302.25,
       "addPrice": 340.01249999999993,
       "stopPrice": 326.43,
       "target1": 265.98,
       "target2": 229.70999999999998,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "riskReward": 3,
       "longName": "Arvind Fashions Ltd.",
@@ -596,6 +704,7 @@
     {
       "symbol": "CONCORDBIO",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 558.4,
       "dma50": 791.266,
@@ -615,6 +724,8 @@
       "pctAbove200dma": -51.651377338314816,
       "pctAboveLow": 5.1798832171783715,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 558,
       "dma50": 791.2579999999999,
       "dma200": 1154.943,
@@ -632,6 +743,9 @@
       "pctAbove50dma": -29.4793859904102,
       "pctAbove200dma": -51.685927357454005,
       "pctAboveLow": 5.104539461292146,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 0.5798214086538618,
       "volMult": 2.1537479093811767,
@@ -641,17 +755,23 @@
       "setupType": "DOWNTREND",
       "setupGrade": "A",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 558.4,
       "addPrice": 573.1,
       "stopPrice": 584.562,
       "target1": 519.1569999999999,
       "target2": 485.14639999999986,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 558,
       "addPrice": 573.08,
       "stopPrice": 584.5416,
       "target1": 518.1876,
       "target2": 483.68351999999993,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "riskReward": 2.8000000000000007,
       "longName": "Concord Biotech Ltd.",
@@ -664,6 +784,7 @@
     {
       "symbol": "ACC",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 1048,
       "dma50": 1180.898,
@@ -683,6 +804,8 @@
       "pctAbove200dma": -19.529246089624298,
       "pctAboveLow": 1.7969888295289005,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 1048.1,
       "dma50": 1180.8999999999999,
       "dma200": 1302.337,
@@ -700,6 +823,9 @@
       "pctAbove50dma": -11.245660089762044,
       "pctAbove200dma": -19.521598480270473,
       "pctAboveLow": 1.8067022826614876,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 2.7218145910172904,
       "volMult": 3.780552024926183,
@@ -709,6 +835,7 @@
       "setupType": "DOWNTREND",
       "setupGrade": "A",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 1048,
       "addPrice": 1154.9950000000001,
       "stopPrice": 1131.8400000000001,
@@ -716,12 +843,17 @@
       "target2": 813.2479999999996,
       "riskReward": 2.8,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 1048.1,
       "addPrice": 1155,
       "stopPrice": 1131.9479999999999,
       "target1": 922.328,
       "target2": 813.3256,
       "riskReward": 2.8000000000000003,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "ACC Ltd.",
       "sector": "Construction Materials",
@@ -774,6 +906,7 @@
       "symbol": "EIEL",
       "lastDate": "2026-12-24",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "currentPrice": 149.82,
       "dma50": 168.89539999999997,
       "dma200": 189.68059999999997,
@@ -792,6 +925,8 @@
       "pctAbove200dma": -21.014589789361683,
       "pctAboveLow": 9.24602595887416,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 149.98,
       "dma50": 168.89859999999996,
       "dma200": 189.6814,
@@ -809,6 +944,9 @@
       "pctAbove50dma": -11.201158564961444,
       "pctAbove200dma": -20.930570946861426,
       "pctAboveLow": 9.362695056146997,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 0.619765197044839,
       "volMult": 1.4698237354811896,
@@ -818,17 +956,23 @@
       "setupType": "BREAKDOWN",
       "setupGrade": "A",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 149.82,
       "addPrice": 164.7765,
       "stopPrice": 161.8056,
       "target1": 131.84159999999997,
       "target2": 113.86319999999998,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 149.98,
       "addPrice": 164.7845,
       "stopPrice": 161.9784,
       "target1": 131.98239999999998,
       "target2": 113.98479999999998,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "riskReward": 3,
       "longName": "Enviro Infra Engineers Ltd.",
@@ -841,6 +985,7 @@
     {
       "symbol": "PATANJALI",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 297.55,
       "dma50": 374.88999999999993,
@@ -860,6 +1005,8 @@
       "pctAbove200dma": -26.14820247628762,
       "pctAboveLow": 0.3202966958867126,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 297.45,
       "dma50": 374.888,
       "dma200": 402.901,
@@ -877,6 +1024,9 @@
       "pctAbove50dma": -20.65630268240114,
       "pctAbove200dma": -26.172930819233507,
       "pctAboveLow": 0.28658125421441305,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 3,
       "volMult": 1.2073996328065837,
@@ -886,6 +1036,7 @@
       "setupType": "DOWNTREND",
       "setupGrade": "A",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 297.55,
       "addPrice": 357.3375,
       "stopPrice": 321.35400000000004,
@@ -893,12 +1044,17 @@
       "target2": 230.89879999999994,
       "riskReward": 2.7999999999999994,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 297.45,
       "addPrice": 357.3325,
       "stopPrice": 321.246,
       "target1": 261.756,
       "target2": 230.82120000000003,
       "riskReward": 2.799999999999999,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "Patanjali Foods Ltd.",
       "sector": "Fast Moving Consumer Goods",
@@ -951,6 +1107,7 @@
       "symbol": "AMBUJACEM",
       "lastDate": "2026-12-24",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "currentPrice": 326.6,
       "dma50": 367.513,
       "dma200": 409.20050000000003,
@@ -969,6 +1126,8 @@
       "pctAbove200dma": -20.185825774895193,
       "pctAboveLow": 0.8958912573370448,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 326.95,
       "dma50": 367.52,
       "dma200": 409.20225,
@@ -986,6 +1145,9 @@
       "pctAbove50dma": -11.038855028297778,
       "pctAbove200dma": -20.10063483277523,
       "pctAboveLow": 1.0040160642570184,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 2.626517565745122,
       "volMult": 2.247473517018345,
@@ -995,17 +1157,23 @@
       "setupType": "DOWNTREND",
       "setupGrade": "A",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 326.6,
       "addPrice": 359.44,
       "stopPrice": 352.72800000000007,
       "target1": 287.40799999999996,
       "target2": 253.4415999999999,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 326.95,
       "addPrice": 359.4575,
       "stopPrice": 353.106,
       "target1": 287.716,
       "target2": 253.71319999999997,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "riskReward": 2.8,
       "longName": "Ambuja Cements Ltd.",
@@ -1018,6 +1186,7 @@
     {
       "symbol": "PREMIERENE",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 703.85,
       "dma50": 835.637,
@@ -1037,6 +1206,8 @@
       "pctAbove200dma": -25.685156775442152,
       "pctAboveLow": 3.0376226028399955,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 703.25,
       "dma50": 835.625,
       "dma200": 947.1159999999999,
@@ -1054,6 +1225,9 @@
       "pctAbove50dma": -15.841436050860136,
       "pctAbove200dma": -25.748271595031646,
       "pctAboveLow": 2.949787732396425,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 3,
       "volMult": 1.5920082889027285,
@@ -1063,17 +1237,23 @@
       "setupType": "DOWNTREND",
       "setupGrade": "A",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 703.85,
       "addPrice": 787.985,
       "stopPrice": 760.1580000000001,
       "target1": 619.3879999999999,
       "target2": 546.1875999999997,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 703.25,
       "addPrice": 787.955,
       "stopPrice": 759.5100000000001,
       "target1": 618.8599999999999,
       "target2": 545.7219999999998,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "riskReward": 2.7999999999999994,
       "longName": "Premier Energies Ltd.",
@@ -1086,6 +1266,7 @@
     {
       "symbol": "DALBHARAT",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 1309.3,
       "dma50": 1474.23,
@@ -1105,6 +1286,8 @@
       "pctAbove200dma": -23.798471313409863,
       "pctAboveLow": 0.42184384107992745,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 1309.5,
       "dma50": 1474.234,
       "dma200": 1718.2079999999999,
@@ -1122,6 +1305,9 @@
       "pctAbove50dma": -11.17420979301793,
       "pctAbove200dma": -23.786875628561845,
       "pctAboveLow": 0.43718361711919673,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 3,
       "volMult": 1.4873021600284595,
@@ -1131,6 +1317,7 @@
       "setupType": "DOWNTREND",
       "setupGrade": "A",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 1309.3,
       "addPrice": 1396.0949999999998,
       "stopPrice": 1414.044,
@@ -1138,12 +1325,17 @@
       "target2": 1016.0167999999996,
       "riskReward": 2.799999999999999,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 1309.5,
       "addPrice": 1396.105,
       "stopPrice": 1414.26,
       "target1": 1152.3600000000001,
       "target2": 1016.172,
       "riskReward": 2.8,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "Dalmia Bharat Ltd.",
       "sector": "Construction Materials",
@@ -1153,6 +1345,7 @@
       "rank": 18
     },
     {
+<<<<<<< HEAD
 <<<<<<< HEAD
       "symbol": "RPOWER",
       "lastDate": "2026-12-24",
@@ -1173,6 +1366,8 @@
       "pctAbove50dma": -12.125028623769186,
       "pctAbove200dma": -32.24722919857519,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "symbol": "NBCC",
       "lastDate": "2026-12-24",
       "currentPrice": 72.39,
@@ -1211,6 +1406,7 @@
       "marketCapCr": 20898,
       "fno": true,
       "rank": 19
+<<<<<<< HEAD
     },
     {
       "symbol": "RPOWER",
@@ -2012,18 +2208,492 @@
       "target2": 1209.7839999999999,
       "riskReward": 2.8000000000000003,
 =======
+=======
+    },
+    {
+      "symbol": "RPOWER",
+      "lastDate": "2026-12-24",
+      "currentPrice": 15.33,
+      "dma50": 17.4676,
+      "dma200": 22.6558,
+      "dma20": 16.529,
+      "rsi14": 26.864176547307906,
+      "avgVolume30d": 16340222.333333334,
+      "ret1wPct": -2.974683544303802,
+      "ret1mPct": -10.50788091068301,
+      "ret3mPct": -26.615605552896128,
+      "annVolPct": 34.89562486325958,
+      "sharpe": -2.8180029196648473,
+      "high52w": 38.56,
+      "low52w": 15.33,
+      "pctAbove20dma": -7.253917357371886,
+      "pctAbove50dma": -12.237514025968077,
+      "pctAbove200dma": -32.33520776136795,
+      "pctAboveLow": 0,
+      "distRatio10d": 1.8223787102265,
+      "volMult": 0.5662346767976467,
+      "vsaTag": "NEUTRAL",
+      "breakdownLevel": 15.45,
+      "shortScore": 84,
+      "setupType": "DOWNTREND",
+      "setupGrade": "A",
+      "entryPrice": 15.33,
+      "addPrice": 16.529,
+      "stopPrice": 16.5564,
+      "target1": 13.490400000000001,
+      "target2": 11.896080000000001,
+      "riskReward": 2.799999999999999,
+      "longName": "Reliance Power Ltd.",
+      "sector": "Power",
+      "industry": "Power",
+      "marketCapCr": 8027.53,
+      "fno": false,
+      "rank": 20
+    },
+    {
+      "symbol": "SPLPETRO",
+      "lastDate": "2026-12-24",
+      "currentPrice": 627.35,
+      "dma50": 699.303,
+      "dma200": 724.8610000000001,
+      "dma20": 676.1299999999999,
+      "rsi14": 23.088033636923598,
+      "avgVolume30d": 58511.76666666667,
+      "ret1wPct": -6.183639898310156,
+      "ret1mPct": -9.746799021723495,
+      "ret3mPct": -27.453021104365416,
+      "annVolPct": 31.542389567971576,
+      "sharpe": -1.0426350211601445,
+      "high52w": 882.2,
+      "low52w": 501.45,
+      "pctAbove20dma": -7.214588910416619,
+      "pctAbove50dma": -10.289245148383463,
+      "pctAbove200dma": -13.452372247920641,
+      "pctAboveLow": 25.107189151460773,
+      "distRatio10d": 2.1338169404736504,
+      "volMult": 1.4041316800427683,
+      "vsaTag": "ACCUM",
+      "breakdownLevel": 639.05,
+      "shortScore": 84,
+      "setupType": "BREAKDOWN",
+      "setupGrade": "A",
+      "entryPrice": 627.35,
+      "addPrice": 676.1299999999999,
+      "stopPrice": 677.5380000000001,
+      "target1": 552.0679999999999,
+      "target2": 476.7859999999997,
+      "riskReward": 3,
+      "longName": "Supreme Petrochem Ltd.",
+      "sector": "Chemicals",
+      "industry": "Chemicals",
+      "marketCapCr": 14675.69,
+      "fno": false,
+      "rank": 21
+    },
+    {
+      "symbol": "ABFRL",
+      "lastDate": "2026-12-24",
+      "currentPrice": 33.3,
+      "dma50": 38.7184,
+      "dma200": 53.26610000000001,
+      "dma20": 36.42999999999999,
+      "rsi14": 30.093684017450883,
+      "avgVolume30d": 6173528.033333333,
+      "ret1wPct": -1.7119244391971877,
+      "ret1mPct": -16.499498495486474,
+      "ret3mPct": -32.34457537586347,
+      "annVolPct": 33.94068649923148,
+      "sharpe": -3.2469140491182253,
+      "high52w": 78.63,
+      "low52w": 33.3,
+      "pctAbove20dma": -8.59181992863024,
+      "pctAbove50dma": -13.9943799330551,
+      "pctAbove200dma": -37.48369037718176,
+      "pctAboveLow": 0,
+      "distRatio10d": 3,
+      "volMult": 0.23411599240341285,
+      "vsaTag": "NEUTRAL",
+      "breakdownLevel": 33.46,
+      "shortScore": 84,
+      "setupType": "DOWNTREND",
+      "setupGrade": "A",
+      "entryPrice": 33.3,
+      "addPrice": 36.42999999999999,
+      "stopPrice": 35.964,
+      "target1": 29.303999999999995,
+      "target2": 25.840799999999994,
+      "riskReward": 2.7999999999999994,
+      "longName": "Aditya Birla Fashion and Retail Ltd.",
+      "sector": "Consumer Services",
+      "industry": "Consumer Services",
+      "marketCapCr": 5418.43,
+      "fno": false,
+      "rank": 22
+    },
+    {
+      "symbol": "SHAKTIPUMP",
+      "lastDate": "2026-12-24",
+      "currentPrice": 346.25,
+      "dma50": 368.45099999999996,
+      "dma200": 478.911,
+      "dma20": 355.52000000000004,
+      "rsi14": 43.803785501754994,
+      "avgVolume30d": 2956867.1,
+      "ret1wPct": -0.18737388296338198,
+      "ret1mPct": -1.4655663062037472,
+      "ret3mPct": -26.188445960349604,
+      "annVolPct": 38.15999202493015,
+      "sharpe": -2.3994222221559434,
+      "high52w": 780.45,
+      "low52w": 332.7,
+      "pctAbove20dma": -2.607448244824495,
+      "pctAbove50dma": -6.02549592754531,
+      "pctAbove200dma": -27.70055396514175,
+      "pctAboveLow": 4.0727382025849135,
+      "distRatio10d": 0.3066495593082507,
+      "volMult": 6.00660040640183,
+      "vsaTag": "ACCUM",
+      "breakdownLevel": 332.7,
+      "shortScore": 84,
+      "setupType": "GAP_DOWN",
+      "setupGrade": "A",
+      "entryPrice": 346.25,
+      "addPrice": 355.52000000000004,
+      "stopPrice": 349.7125,
+      "target1": 342.7875,
+      "target2": 339.32500000000005,
+      "riskReward": 2,
+      "longName": "Shakti Pumps (India) Ltd.",
+      "sector": "Capital Goods",
+      "industry": "Capital Goods",
+      "marketCapCr": 5603.5,
+      "fno": false,
+      "rank": 23
+    },
+    {
+      "symbol": "SCI",
+      "lastDate": "2026-12-24",
+      "currentPrice": 218.63,
+      "dma50": 251.32659999999996,
+      "dma200": 276.79130000000004,
+      "dma20": 236.95250000000001,
+      "rsi14": 38.76201382331587,
+      "avgVolume30d": 6015995.5,
+      "ret1wPct": 3.66524419155998,
+      "ret1mPct": -13.847184458367822,
+      "ret3mPct": -22.223408039843484,
+      "annVolPct": 41.12613380656281,
+      "sharpe": -1.658161184535686,
+      "high52w": 344.7,
+      "low52w": 201.74,
+      "pctAbove20dma": -7.732562433399104,
+      "pctAbove50dma": -13.009605827636218,
+      "pctAbove200dma": -21.01269078905299,
+      "pctAboveLow": 8.372162188956068,
+      "distRatio10d": 0.3427758504931809,
+      "volMult": 3.2418086109158715,
+      "vsaTag": "ACCUM",
+      "breakdownLevel": 204.47,
+      "shortScore": 83,
+      "setupType": "DOWNTREND",
+      "setupGrade": "A",
+      "entryPrice": 218.63,
+      "addPrice": 236.95250000000001,
+      "stopPrice": 236.12040000000002,
+      "target1": 192.39439999999996,
+      "target2": 169.65687999999994,
+      "riskReward": 2.7999999999999994,
+      "longName": "Shipping Corporation of India Ltd.",
+      "sector": "Services",
+      "industry": "Services",
+      "marketCapCr": 12439.16,
+      "fno": false,
+      "rank": 24
+    },
+    {
+      "symbol": "PIIND",
+      "lastDate": "2026-12-24",
+      "currentPrice": 1285.3,
+      "dma50": 1737.5720000000001,
+      "dma200": 2470.291,
+      "dma20": 1472.94,
+      "rsi14": 25.48301848063346,
+      "avgVolume30d": 1617119.3333333333,
+      "ret1wPct": -3.7228464419475693,
+      "ret1mPct": -18.445431472081218,
+      "ret3mPct": -46.66804979253112,
+      "annVolPct": 45.53778457424172,
+      "sharpe": -3.1135242931166713,
+      "high52w": 3287.6,
+      "low52w": 1270,
+      "pctAbove20dma": -12.73914755522968,
+      "pctAbove50dma": -26.02896455513787,
+      "pctAbove200dma": -47.96969263945018,
+      "pctAboveLow": 1.2047244094488097,
+      "distRatio10d": 3,
+      "volMult": 0.519203066461684,
+      "vsaTag": "NEUTRAL",
+      "breakdownLevel": 1270,
+      "shortScore": 83,
+      "setupType": "DOWNTREND",
+      "setupGrade": "A",
+      "entryPrice": 1285.3,
+      "addPrice": 1472.94,
+      "stopPrice": 1388.124,
+      "target1": 1131.0639999999999,
+      "target2": 997.3927999999999,
+      "riskReward": 2.799999999999999,
+      "longName": "PI Industries Ltd.",
+      "sector": "Chemicals",
+      "industry": "Chemicals",
+      "marketCapCr": 33921.49,
+      "fno": true,
+      "rank": 25
+    },
+    {
+      "symbol": "ZEEL",
+      "lastDate": "2026-12-24",
+      "currentPrice": 58.95,
+      "dma50": 67.8928,
+      "dma200": 85.66159999999999,
+      "dma20": 65.8815,
+      "rsi14": 25.884851224169324,
+      "avgVolume30d": 13960120.433333334,
+      "ret1wPct": -8.391608391608374,
+      "ret1mPct": -12.289837821752702,
+      "ret3mPct": -24.62600690448791,
+      "annVolPct": 51.241684233884186,
+      "sharpe": -2.3397937773103705,
+      "high52w": 115.75,
+      "low52w": 58.95,
+      "pctAbove20dma": -10.521162997199518,
+      "pctAbove50dma": -13.171941649188124,
+      "pctAbove200dma": -31.182700299784262,
+      "pctAboveLow": 0,
+      "distRatio10d": 2.7030623079514484,
+      "volMult": 0.8420526854174905,
+      "vsaTag": "NEUTRAL",
+      "breakdownLevel": 59.54,
+      "shortScore": 83,
+      "setupType": "DOWNTREND",
+      "setupGrade": "A",
+      "entryPrice": 58.95,
+      "addPrice": 65.8815,
+      "stopPrice": 63.666000000000004,
+      "target1": 51.876000000000005,
+      "target2": 45.7452,
+      "riskReward": 2.8000000000000007,
+      "longName": "Zee Entertainment Enterprises Ltd.",
+      "sector": "Media Entertainment & Publication",
+      "industry": "Media Entertainment & Publication",
+      "marketCapCr": 6908.06,
+      "fno": false,
+      "rank": 26
+    },
+    {
+      "symbol": "JPPOWER",
+      "lastDate": "2026-12-24",
+      "currentPrice": 10.98,
+      "dma50": 13.1774,
+      "dma200": 16.1553,
+      "dma20": 12.318500000000002,
+      "rsi14": 20.49228854567295,
+      "avgVolume30d": 28675166.533333335,
+      "ret1wPct": -5.099394987035433,
+      "ret1mPct": -15.86206896551724,
+      "ret3mPct": -32.096474953617815,
+      "annVolPct": 31.87930666626306,
+      "sharpe": -2.9440277345582966,
+      "high52w": 22.87,
+      "low52w": 10.98,
+      "pctAbove20dma": -10.865770994845159,
+      "pctAbove50dma": -16.67552020884241,
+      "pctAbove200dma": -32.03468830662383,
+      "pctAboveLow": 0,
+      "distRatio10d": 1.9204066999406695,
+      "volMult": 0.9458666375762355,
+      "vsaTag": "NEUTRAL",
+      "breakdownLevel": 10.99,
+      "shortScore": 83,
+      "setupType": "DOWNTREND",
+      "setupGrade": "A",
+      "entryPrice": 10.98,
+      "addPrice": 12.318500000000002,
+      "stopPrice": 11.858400000000001,
+      "target1": 9.662399999999998,
+      "target2": 8.520479999999997,
+      "riskReward": 2.8000000000000003,
+      "longName": "Jaiprakash Power Ventures Ltd.",
+      "sector": "Power",
+      "industry": "Power",
+      "marketCapCr": 10143.12,
+      "fno": false,
+      "rank": 27
+    },
+    {
+      "symbol": "GMRP&UI",
+      "lastDate": "2026-12-24",
+      "currentPrice": 85.87,
+      "dma50": 91.4772,
+      "dma200": 99.12,
+      "dma20": 87.9,
+      "rsi14": 36.80664398550526,
+      "avgVolume30d": 1049212.5,
+      "ret1wPct": -3.21235347159603,
+      "ret1mPct": -4.2163970998326805,
+      "ret3mPct": -9.857232836447615,
+      "annVolPct": 27.25773450155795,
+      "sharpe": -1.0291355529719575,
+      "high52w": 121.97,
+      "low52w": 85.58,
+      "pctAbove20dma": -2.3094425483504044,
+      "pctAbove50dma": -6.12961481112233,
+      "pctAbove200dma": -13.367635189669091,
+      "pctAboveLow": 0.3388642206122894,
+      "distRatio10d": 1.516681660941377,
+      "volMult": 2.360094405443543,
+      "vsaTag": "ACCUM",
+      "breakdownLevel": 85.58,
+      "shortScore": 82,
+      "setupType": "DOWNTREND",
+      "setupGrade": "A",
+      "entryPrice": 85.87,
+      "addPrice": 87.9,
+      "stopPrice": 89.658,
+      "target1": 80.18800000000002,
+      "target2": 75.26360000000001,
+      "riskReward": 2.8000000000000007,
+      "longName": "GMR Power and Urban Infra Ltd.",
+      "sector": "Power",
+      "industry": "Power",
+      "marketCapCr": 7956.23,
+      "fno": false,
+      "rank": 28
+    },
+    {
+      "symbol": "ELECTCAST",
+      "lastDate": "2026-12-24",
+      "currentPrice": 55.65,
+      "dma50": 65.68879999999999,
+      "dma200": 74.1139,
+      "dma20": 61.06300000000001,
+      "rsi14": 19.544609259500362,
+      "avgVolume30d": 1035065.9,
+      "ret1wPct": -8.919803600654674,
+      "ret1mPct": -12.168560606060607,
+      "ret3mPct": -23.641602634467617,
+      "annVolPct": 31.721684640157445,
+      "sharpe": -2.2426320935785498,
+      "high52w": 93.61,
+      "low52w": 55.65,
+      "pctAbove20dma": -8.864615233447438,
+      "pctAbove50dma": -15.282361681138934,
+      "pctAbove200dma": -24.912870595124538,
+      "pctAboveLow": 0,
+      "distRatio10d": 2.1882336279431613,
+      "volMult": 0.8792828966713337,
+      "vsaTag": "NEUTRAL",
+      "breakdownLevel": 56.68,
+      "shortScore": 82,
+      "setupType": "DOWNTREND",
+      "setupGrade": "A",
+      "entryPrice": 55.65,
+      "addPrice": 61.06300000000001,
+      "stopPrice": 60.102000000000004,
+      "target1": 48.971999999999994,
+      "target2": 43.18439999999998,
+      "riskReward": 2.8000000000000003,
+      "longName": "Electrosteel Castings Ltd.",
+      "sector": "Capital Goods",
+      "industry": "Capital Goods",
+      "marketCapCr": 4607.95,
+      "fno": false,
+      "rank": 29
+    },
+    {
+      "symbol": "OSWALPUMPS",
+      "lastDate": "2026-12-24",
+      "currentPrice": 208.81,
+      "dma50": 223.01319999999998,
+      "dma200": 315.78054999999995,
+      "dma20": 218.394,
+      "rsi14": 40.55138133782368,
+      "avgVolume30d": 529185.2666666667,
+      "ret1wPct": -2.237932487476002,
+      "ret1mPct": -1.4070541574200846,
+      "ret3mPct": -23.68055555555556,
+      "annVolPct": 37.891080708110394,
+      "sharpe": -3.534988457911042,
+      "high52w": 566.6,
+      "low52w": 202.05,
+      "pctAbove20dma": -4.3883989486890655,
+      "pctAbove50dma": -6.368770996514995,
+      "pctAbove200dma": -33.87496475004556,
+      "pctAboveLow": 3.345706508290025,
+      "distRatio10d": 0.8790856026730207,
+      "volMult": 2.2235122591641776,
+      "vsaTag": "ACCUM",
+      "breakdownLevel": 204.45,
+      "shortScore": 82,
+      "setupType": "DOWNTREND",
+      "setupGrade": "A",
+      "entryPrice": 208.81,
+      "addPrice": 218.394,
+      "stopPrice": 222.76188000000002,
+      "target1": 187.88217999999998,
+      "target2": 169.74473599999996,
+      "riskReward": 2.7999999999999994,
+      "longName": "Oswal Pumps Ltd.",
+      "sector": "Capital Goods",
+      "industry": "Capital Goods",
+      "marketCapCr": 3012.58,
+      "fno": false,
+      "rank": 30
+    },
+    {
+      "symbol": "RRKABEL",
+      "lastDate": "2026-12-24",
+      "currentPrice": 1559.4,
+      "dma50": 1916.9619999999998,
+      "dma200": 2092.8725,
+      "dma20": 1665.435,
+      "rsi14": 27.330737113804744,
+      "avgVolume30d": 470661.36666666664,
+      "ret1wPct": -3.1729276622166958,
+      "ret1mPct": -13.419576925212361,
+      "ret3mPct": -36.93023255813953,
+      "annVolPct": 42.88179714364804,
+      "sharpe": -1.7320509722276192,
+      "high52w": 2928.4,
+      "low52w": 1293.4,
+      "pctAbove20dma": -6.366805068945947,
+      "pctAbove50dma": -18.652534583366787,
+      "pctAbove200dma": -25.489966541201138,
+      "pctAboveLow": 20.565950208752113,
+      "distRatio10d": 2.939371859183646,
+      "volMult": 0.3293660855778286,
+      "vsaTag": "NEUTRAL",
+      "breakdownLevel": 1571.9,
+      "shortScore": 82,
+      "setupType": "DOWNTREND",
+      "setupGrade": "A",
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 1559.4,
       "addPrice": 1665.435,
       "stopPrice": 1684.1520000000003,
       "target1": 1372.272,
       "target2": 1210.0943999999995,
       "riskReward": 2.8000000000000007,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "R R Kabel Ltd.",
       "sector": "Capital Goods",
       "industry": "Capital Goods",
       "marketCapCr": 28482.23,
       "fno": false,
+<<<<<<< HEAD
 <<<<<<< HEAD
       "rank": 30
 =======
@@ -2140,6 +2810,48 @@
       "fno": false,
       "rank": 32
 =======
+=======
+      "rank": 31
+    },
+    {
+      "symbol": "ATGL",
+      "lastDate": "2026-12-24",
+      "currentPrice": 492.5,
+      "dma50": 548.78,
+      "dma200": 614.15425,
+      "dma20": 530.0825,
+      "rsi14": 17.625250381495974,
+      "avgVolume30d": 398628.8333333333,
+      "ret1wPct": -4.702012383900922,
+      "ret1mPct": -9.930504754937807,
+      "ret3mPct": -21.357285429141715,
+      "annVolPct": 28.511916001539912,
+      "sharpe": -2.4840187867239547,
+      "high52w": 808.55,
+      "low52w": 467.9,
+      "pctAbove20dma": -7.0899341140294165,
+      "pctAbove50dma": -10.25547578264514,
+      "pctAbove200dma": -19.808419464654037,
+      "pctAboveLow": 5.257533661038694,
+      "distRatio10d": 3,
+      "volMult": 2.4429883934723025,
+      "vsaTag": "ACCUM",
+      "breakdownLevel": 491.8,
+      "shortScore": 82,
+      "setupType": "DOWNTREND",
+      "setupGrade": "A",
+      "entryPrice": 492.5,
+      "addPrice": 530.0825,
+      "stopPrice": 531.9000000000001,
+      "target1": 433.39999999999986,
+      "target2": 382.1799999999997,
+      "riskReward": 2.8000000000000007,
+      "longName": "Adani Total Gas Ltd.",
+      "sector": "Oil Gas & Consumable Fuels",
+      "industry": "Oil Gas & Consumable Fuels",
+      "marketCapCr": 64124.43,
+      "fno": false,
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "rank": 32
     },
     {
@@ -2174,6 +2886,7 @@
       "stopPrice": 461.592,
       "target1": 376.11199999999997,
       "target2": 331.66239999999993,
+<<<<<<< HEAD
       "riskReward": 2.8000000000000007,
       "longName": "Piccadily Agro Industries Ltd.",
       "sector": "Fast Moving Consumer Goods",
@@ -2281,12 +2994,92 @@
       "target2": 174.60816,
       "riskReward": 2.7999999999999994,
 =======
+=======
+      "riskReward": 2.8000000000000007,
+      "longName": "Piccadily Agro Industries Ltd.",
+      "sector": "Fast Moving Consumer Goods",
+      "industry": "Fast Moving Consumer Goods",
+      "marketCapCr": 5727.53,
+      "fno": false,
+      "rank": 33
+    },
+    {
+      "symbol": "SUZLON",
+      "lastDate": "2026-12-24",
+      "currentPrice": 31.11,
+      "dma50": 36.364399999999996,
+      "dma200": 45.73885,
+      "dma20": 34.141000000000005,
+      "rsi14": 22.598094500218863,
+      "avgVolume30d": 49886310.266666666,
+      "ret1wPct": -8.284198113207552,
+      "ret1mPct": -13.89427068917798,
+      "ret3mPct": -27.651162790697683,
+      "annVolPct": 32.232896681255944,
+      "sharpe": -3.7238222258596965,
+      "high52w": 59.31,
+      "low52w": 31.02,
+      "pctAbove20dma": -8.877888755455333,
+      "pctAbove50dma": -14.44929656477213,
+      "pctAbove200dma": -31.983423282395595,
+      "pctAboveLow": 0.29013539651836506,
+      "distRatio10d": 2.84678289427601,
+      "volMult": 0.8840948175864157,
+      "vsaTag": "NEUTRAL",
+      "breakdownLevel": 31.02,
+      "shortScore": 82,
+      "setupType": "DOWNTREND",
+      "setupGrade": "A",
+      "entryPrice": 31.11,
+      "addPrice": 34.141000000000005,
+      "stopPrice": 33.598800000000004,
+      "target1": 27.376799999999992,
+      "target2": 24.141359999999985,
+      "riskReward": 2.8000000000000007,
+      "longName": "Suzlon Energy Ltd.",
+      "sector": "Capital Goods",
+      "industry": "Capital Goods",
+      "marketCapCr": 53486.76,
+      "fno": true,
+      "rank": 34
+    },
+    {
+      "symbol": "VEDL",
+      "lastDate": "2026-12-24",
+      "currentPrice": 222.09,
+      "dma50": 241.08299999999997,
+      "dma200": 353.11600000000004,
+      "dma20": 234.6295,
+      "rsi14": 33.33228913797545,
+      "avgVolume30d": 9597660,
+      "ret1wPct": -1.8863756847499635,
+      "ret1mPct": -4.600515463917532,
+      "ret3mPct": -15.555133079847906,
+      "annVolPct": 30.932749504448132,
+      "sharpe": -1.383130077197989,
+      "high52w": 787.5,
+      "low52w": 222.09,
+      "pctAbove20dma": -5.344383378901629,
+      "pctAbove50dma": -7.878199624195803,
+      "pctAbove200dma": -37.10565366621734,
+      "pctAboveLow": 0,
+      "distRatio10d": 3,
+      "volMult": 0.6759850574643804,
+      "vsaTag": "NEUTRAL",
+      "breakdownLevel": 222.8,
+      "shortScore": 82,
+      "setupType": "DOWNTREND",
+      "setupGrade": "A",
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 222.09,
       "addPrice": 234.6295,
       "stopPrice": 239.32209,
       "target1": 196.24186500000002,
       "target2": 173.840148,
       "riskReward": 2.8000000000000003,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "Vedanta Ltd.",
       "sector": "Metals & Mining",
@@ -2370,6 +3163,7 @@
       "rank": 35
     },
     {
+<<<<<<< HEAD
       "symbol": "PICCADIL",
       "lastDate": "2026-12-24",
       "currentPrice": 428.35,
@@ -2408,6 +3202,45 @@
       "marketCapCr": 5727.53,
       "fno": false,
 =======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
+      "symbol": "IONEXCHANG",
+      "lastDate": "2026-12-24",
+      "currentPrice": 257.3,
+      "dma50": 300.33799999999997,
+      "dma200": 367.7195,
+      "dma20": 256.46500000000003,
+      "rsi14": 39.92077841234906,
+      "avgVolume30d": 556267.2333333333,
+      "ret1wPct": 4.233340085071924,
+      "ret1mPct": -5.560653330886389,
+      "ret3mPct": -40.13494648673802,
+      "annVolPct": 43.45978271210382,
+      "sharpe": -1.7941146415160647,
+      "high52w": 468.3,
+      "low52w": 244.25,
+      "pctAbove20dma": 0.3255804885656799,
+      "pctAbove50dma": -14.329855029999516,
+      "pctAbove200dma": -30.02818724598505,
+      "pctAboveLow": 5.342886386898682,
+      "distRatio10d": 0.5306012095951839,
+      "volMult": 3.248419262226371,
+      "vsaTag": "ACCUM",
+      "breakdownLevel": 244.25,
+      "shortScore": 81,
+      "setupType": "DOWNTREND",
+      "setupGrade": "B",
+      "entryPrice": 257.3,
+      "addPrice": 256.46500000000003,
+      "stopPrice": 261.59430000000003,
+      "target1": 250.85854999999998,
+      "target2": 245.27595999999994,
+      "riskReward": 2.8000000000000025,
+      "longName": "Ion Exchange (India) Ltd.",
+      "sector": "Utilities",
+      "industry": "Utilities",
+      "marketCapCr": 4995.89,
+      "fno": false,
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "rank": 36
     },
@@ -2455,6 +3288,7 @@
       "symbol": "ZFCVINDIA",
       "lastDate": "2026-12-24",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "currentPrice": 1946.4,
       "dma50": 2140.2819999999997,
       "dma200": 6811.9815,
@@ -2473,6 +3307,8 @@
       "pctAbove200dma": -71.42681611804143,
       "pctAboveLow": 0.8340672434336671,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 1949.9,
       "dma50": 2140.352,
       "dma200": 6811.999,
@@ -2490,6 +3326,9 @@
       "pctAbove50dma": -8.898162545226196,
       "pctAbove200dma": -71.37550959710946,
       "pctAboveLow": 1.0153862093975174,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 1.8860099476148016,
       "volMult": 0.7603299478677612,
@@ -2499,17 +3338,23 @@
       "setupType": "DOWNTREND",
       "setupGrade": "B",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 1946.4,
       "addPrice": 2074.465,
       "stopPrice": 2102.112,
       "target1": 1712.832,
       "target2": 1510.4064,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 1949.9,
       "addPrice": 2074.6400000000003,
       "stopPrice": 2105.8920000000003,
       "target1": 1715.9119999999998,
       "target2": 1513.1223999999995,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "riskReward": 2.8000000000000003,
       "longName": "ZF Commercial Vehicle Control Systems India Ltd.",
@@ -2522,6 +3367,7 @@
     {
       "symbol": "APTUS",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 166.62,
       "dma50": 186.05840000000003,
@@ -2541,6 +3387,8 @@
       "pctAbove200dma": -29.492071666556985,
       "pctAboveLow": 7.261490923136349,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 166.6,
       "dma50": 186.05800000000002,
       "dma200": 236.31375,
@@ -2558,6 +3406,9 @@
       "pctAbove50dma": -10.458029216695886,
       "pctAbove200dma": -29.500505154693712,
       "pctAboveLow": 7.248615939230074,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 3,
       "volMult": 0.8609190963142743,
@@ -2567,6 +3418,7 @@
       "setupType": "DOWNTREND",
       "setupGrade": "B",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 166.62,
       "addPrice": 171.48450000000003,
       "stopPrice": 174.91419000000002,
@@ -2574,12 +3426,17 @@
       "target2": 143.39626799999996,
       "riskReward": 2.8,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 166.6,
       "addPrice": 171.48350000000002,
       "stopPrice": 174.91317000000004,
       "target1": 154.13024499999995,
       "target2": 143.3231239999999,
       "riskReward": 2.799999999999998,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "Aptus Value Housing Finance India Ltd.",
       "sector": "Financial Services",
@@ -2591,6 +3448,7 @@
     {
       "symbol": "HCC",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 14.09,
       "dma50": 16.7832,
@@ -2610,6 +3468,8 @@
       "pctAbove200dma": -29.79781371757695,
       "pctAboveLow": 2.62199563000729,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 14.1,
       "dma50": 16.7834,
       "dma200": 20.07065,
@@ -2627,6 +3487,9 @@
       "pctAbove50dma": -15.988417126446375,
       "pctAbove200dma": -29.7481646085204,
       "pctAboveLow": 2.694828841951935,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 1.950277899949568,
       "volMult": 0.5815350528630754,
@@ -2636,6 +3499,7 @@
       "setupType": "DOWNTREND",
       "setupGrade": "B",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 14.09,
       "addPrice": 15.085500000000001,
       "stopPrice": 15.2172,
@@ -2643,12 +3507,17 @@
       "target2": 10.93384,
       "riskReward": 2.7999999999999994,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 14.1,
       "addPrice": 15.086000000000004,
       "stopPrice": 15.228,
       "target1": 12.408,
       "target2": 10.9416,
       "riskReward": 2.8,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "Hindustan Construction Co. Ltd.",
       "sector": "Construction",
@@ -2660,6 +3529,7 @@
     {
       "symbol": "TEGA",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 1374.3,
       "dma50": 1645.3980000000001,
@@ -2678,6 +3548,8 @@
       "pctAbove50dma": -16.476135257244763,
       "pctAbove200dma": -19.015385485704396,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 1373,
       "dma50": 1645.372,
       "dma200": 1696.9825,
@@ -2694,6 +3566,9 @@
       "pctAbove20dma": -10.594517158299134,
       "pctAbove50dma": -16.553824910111516,
       "pctAbove200dma": -19.091681852936027,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "pctAboveLow": 0,
       "distRatio10d": 3,
@@ -2704,17 +3579,23 @@
       "setupType": "DOWNTREND",
       "setupGrade": "B",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 1374.3,
       "addPrice": 1535.7649999999999,
       "stopPrice": 1484.2440000000001,
       "target1": 1209.3839999999996,
       "target2": 1066.4567999999995,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 1373,
       "addPrice": 1535.6999999999998,
       "stopPrice": 1482.8400000000001,
       "target1": 1208.2399999999998,
       "target2": 1065.4479999999996,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "riskReward": 2.7999999999999994,
       "longName": "Tega Industries Ltd.",
@@ -2727,6 +3608,7 @@
     {
       "symbol": "THANGAMAYL",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 3425,
       "dma50": 4101.914000000001,
@@ -2746,6 +3628,8 @@
       "pctAbove200dma": -26.821860585709278,
       "pctAboveLow": 8.427250854754952,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 3421.2,
       "dma50": 4101.838000000001,
       "dma200": 4680.340499999999,
@@ -2763,6 +3647,9 @@
       "pctAbove50dma": -16.59348808997334,
       "pctAbove200dma": -26.90275419064061,
       "pctAboveLow": 8.306952007091283,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 3,
       "volMult": 0.8255598704284022,
@@ -2772,6 +3659,7 @@
       "setupType": "DOWNTREND",
       "setupGrade": "B",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 3425,
       "addPrice": 3634.21,
       "stopPrice": 3699.0000000000005,
@@ -2779,12 +3667,17 @@
       "target2": 2657.799999999999,
       "riskReward": 2.8,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 3421.2,
       "addPrice": 3634.0199999999995,
       "stopPrice": 3694.896,
       "target1": 3010.655999999999,
       "target2": 2654.8511999999987,
       "riskReward": 2.8000000000000003,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "Thangamayil Jewellery Ltd.",
       "sector": "Consumer Durables",
@@ -2837,6 +3730,7 @@
       "symbol": "CLEAN",
       "lastDate": "2026-12-24",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "currentPrice": 625.2,
       "dma50": 692.197,
       "dma200": 757.5775,
@@ -2855,6 +3749,8 @@
       "pctAbove200dma": -17.473789810283424,
       "pctAboveLow": 2.862783810463987,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 624.05,
       "dma50": 692.1740000000001,
       "dma200": 757.5717499999998,
@@ -2872,6 +3768,9 @@
       "pctAbove50dma": -9.842033939442995,
       "pctAbove200dma": -17.62496423606079,
       "pctAboveLow": 2.6735768344850364,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 3,
       "volMult": 1.4198936804671691,
@@ -2881,6 +3780,7 @@
       "setupType": "DOWNTREND",
       "setupGrade": "B",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 625.2,
       "addPrice": 652.6274999999999,
       "stopPrice": 665.6800499999999,
@@ -2888,12 +3788,17 @@
       "target2": 511.85586000000035,
       "riskReward": 2.8,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 624.05,
       "addPrice": 652.5699999999999,
       "stopPrice": 665.6214,
       "target1": 561.6928999999999,
       "target2": 507.65007999999983,
       "riskReward": 2.8000000000000003,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "Clean Science and Technology Ltd.",
       "sector": "Chemicals",
@@ -2905,6 +3810,7 @@
     {
       "symbol": "BORORENEW",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 352.75,
       "dma50": 394.384,
@@ -2924,6 +3830,8 @@
       "pctAbove200dma": -27.21161147611344,
       "pctAboveLow": 0.441343963553531,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 352.6,
       "dma50": 394.381,
       "dma200": 484.62325,
@@ -2941,6 +3849,9 @@
       "pctAbove50dma": -10.594070201150652,
       "pctAbove200dma": -27.24245070784367,
       "pctAboveLow": 0.39863325740319144,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 2.3345225268981964,
       "volMult": 0.7320119806385008,
@@ -2950,6 +3861,7 @@
       "setupType": "DOWNTREND",
       "setupGrade": "B",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 352.75,
       "addPrice": 387.03249999999997,
       "stopPrice": 380.97,
@@ -2957,12 +3869,17 @@
       "target2": 273.7339999999999,
       "riskReward": 2.8,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 352.6,
       "addPrice": 387.025,
       "stopPrice": 380.80800000000005,
       "target1": 310.288,
       "target2": 273.6175999999999,
       "riskReward": 2.8000000000000007,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "Borosil Renewables Ltd.",
       "sector": "Capital Goods",
@@ -2974,6 +3891,7 @@
     {
       "symbol": "NORTHARC",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 237,
       "dma50": 261.865,
@@ -2993,6 +3911,8 @@
       "pctAbove200dma": -13.771900845690265,
       "pctAboveLow": 14.575779550398838,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 236.8,
       "dma50": 261.861,
       "dma200": 274.8514,
@@ -3010,6 +3930,9 @@
       "pctAbove50dma": -9.570344572120316,
       "pctAbove200dma": -13.844353712587964,
       "pctAboveLow": 14.47909112883734,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 3,
       "volMult": 1.1796152119393144,
@@ -3019,17 +3942,23 @@
       "setupType": "DOWNTREND",
       "setupGrade": "B",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 237,
       "addPrice": 246.9375,
       "stopPrice": 251.87625,
       "target1": 214.68562500000002,
       "target2": 195.3465,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 236.8,
       "addPrice": 246.9275,
       "stopPrice": 251.86605,
       "target1": 214.20092500000004,
       "target2": 194.61506000000003,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "riskReward": 2.8000000000000007,
       "longName": "Northern Arc Capital Ltd.",
@@ -3042,6 +3971,7 @@
     {
       "symbol": "JSFB",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 374.5,
       "dma50": 406.932,
@@ -3061,6 +3991,8 @@
       "pctAbove200dma": -18.34839182306567,
       "pctAboveLow": 9.550972648822587,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 374.4,
       "dma50": 406.93000000000006,
       "dma200": 458.6555,
@@ -3078,6 +4010,9 @@
       "pctAbove50dma": -7.994003882731693,
       "pctAbove200dma": -18.370105667543513,
       "pctAboveLow": 9.521720052654658,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 3,
       "volMult": 0.43016625073480197,
@@ -3087,6 +4022,7 @@
       "setupType": "DOWNTREND",
       "setupGrade": "B",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 374.5,
       "addPrice": 389.6649999999999,
       "stopPrice": 397.4582999999999,
@@ -3094,12 +4030,17 @@
       "target2": 310.2167600000003,
       "riskReward": 2.7999999999999994,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 374.4,
       "addPrice": 389.6599999999999,
       "stopPrice": 397.4531999999999,
       "target1": 339.82020000000006,
       "target2": 309.8510400000001,
       "riskReward": 2.8,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "Jana Small Finance Bank Ltd.",
       "sector": "Financial Services",
@@ -3111,6 +4052,7 @@
     {
       "symbol": "INOXWIND",
       "lastDate": "2026-12-24",
+<<<<<<< HEAD
 <<<<<<< HEAD
       "currentPrice": 53.21,
       "dma50": 57.22840000000001,
@@ -3130,6 +4072,8 @@
       "pctAbove200dma": -30.6838343915523,
       "pctAboveLow": 10.051706308169607,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 53.14,
       "dma50": 57.227000000000004,
       "dma200": 76.76384999999999,
@@ -3147,6 +4091,9 @@
       "pctAbove50dma": -7.141733796983951,
       "pctAbove200dma": -30.77470710497193,
       "pctAboveLow": 9.906928645294721,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 0.9017354340709015,
       "volMult": 2.103263728154888,
@@ -3156,6 +4103,7 @@
       "setupType": "DOWNTREND",
       "setupGrade": "B",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "entryPrice": 53.21,
       "addPrice": 51.129000000000005,
       "stopPrice": 54.2742,
@@ -3163,12 +4111,17 @@
       "target2": 50.23024,
       "riskReward": 2.8,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 53.14,
       "addPrice": 51.1255,
       "stopPrice": 54.2028,
       "target1": 51.5458,
       "target2": 50.164159999999995,
       "riskReward": 2.799999999999997,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "Inox Wind Ltd.",
       "sector": "Capital Goods",
@@ -3221,6 +4174,7 @@
       "symbol": "NETWORK18",
       "lastDate": "2026-12-24",
 <<<<<<< HEAD
+<<<<<<< HEAD
       "currentPrice": 24,
       "dma50": 24.937600000000003,
       "dma200": 29.19005,
@@ -3239,6 +4193,8 @@
       "pctAbove200dma": -17.78020250050959,
       "pctAboveLow": 6.100795755968158,
 =======
+=======
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "currentPrice": 23.98,
       "dma50": 24.937200000000004,
       "dma200": 29.18995,
@@ -3256,11 +4212,15 @@
       "pctAbove50dma": -3.838442166722822,
       "pctAbove200dma": -17.848437561557994,
       "pctAboveLow": 6.012378426171527,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "distRatio10d": 1.2159088186017162,
       "volMult": 1.384958105268987,
       "vsaTag": "ACCUM",
       "breakdownLevel": 22.62,
+<<<<<<< HEAD
 <<<<<<< HEAD
       "shortScore": 68,
       "setupType": "DOWNTREND",
@@ -3275,12 +4235,20 @@
       "shortScore": 69,
       "setupType": "DOWNTREND",
       "setupGrade": "B",
+=======
+      "shortScore": 69,
+      "setupType": "DOWNTREND",
+      "setupGrade": "B",
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "entryPrice": 23.98,
       "addPrice": 23.968000000000004,
       "stopPrice": 24.447360000000003,
       "target1": 23.278959999999998,
       "target2": 22.671391999999994,
       "riskReward": 2.799999999999997,
+<<<<<<< HEAD
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
+=======
 >>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
       "longName": "Network18 Media & Investments Ltd.",
       "sector": "Media Entertainment & Publication",
@@ -3291,6 +4259,7 @@
     }
   ],
 <<<<<<< HEAD
+<<<<<<< HEAD
   "runAt": "2026-12-24T08:00:54.130375+00:00",
   "storeLast": "2026-12-23",
   "mode": "breakdown",
@@ -3298,6 +4267,15 @@
   "elapsedMs": 24588,
   "cached": false,
   "publishedAt": "2026-12-24T08:00:54.263Z",
+=======
+  "runAt": "2026-12-24T08:02:26.292976+00:00",
+  "storeLast": "2026-12-23",
+  "mode": "breakdown",
+  "backend": "nse",
+  "elapsedMs": 27290,
+  "cached": false,
+  "publishedAt": "2026-12-24T08:02:26.400Z",
+>>>>>>> 46f0279 (74cdee88-2ed0-4358-904c-3dab69b1e317)
 =======
   "runAt": "2026-12-24T08:02:26.292976+00:00",
   "storeLast": "2026-12-23",
