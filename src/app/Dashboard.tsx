@@ -142,6 +142,29 @@ type IntradaySignal = {
   extended?: boolean; // extPct > 2% → move gone; hidden from the signal grids
 };
 
+// Late-entry lane (VWAP pullback continuation) — same field names as IntradaySignal
+// where they overlap, so the position card renders late setups unchanged.
+type LateSetup = {
+  symbol: string;
+  status: "waiting" | "armed" | "long" | "long_t1" | "long_t2" | "short" | "short_t1" | "short_t2" | "stopped";
+  direction: "long" | "short";
+  vwap: number;
+  vwapExtPct: number | null; // how far the morning move stretched from VWAP, %
+  pullLevel: number | null; // pullback extreme — the risk anchor behind the stop
+  breakLevel: number | null; // pullback structure to reclaim — the resume trigger
+  triggerTime: string | null;
+  entryPrice: number | null;
+  stopPrice: number | null;
+  t1: number | null;
+  t2: number | null;
+  rMultiple: number | null;
+  ltp: number;
+  lastBarTime: string | null;
+  extPct: number | null;
+  extended: boolean;
+  fno?: boolean;
+};
+
 type IntradayResponse = {
   runAt: string;
   source?: string;
@@ -149,7 +172,8 @@ type IntradayResponse = {
   regime?: { regime: string | null; breadthPct: number | null };
   nifty?: { orHigh: number | null; orLow: number | null; vwap: number | null; ltp: number; dayChangePct: number | null } | null;
   signals: IntradaySignal[];
-  counts?: { scanned: number; withData: number; failed: number; longs: number; shorts: number; stopped: number; armed: number; invalid: number; waiting: number; extended: number };
+  lateSetups?: LateSetup[];
+  counts?: { scanned: number; withData: number; failed: number; longs: number; shorts: number; stopped: number; armed: number; invalid: number; waiting: number; extended: number; late: number };
   elapsedMs?: number;
   error?: string;
   stale?: boolean;
@@ -6420,7 +6444,7 @@ function IntradayStatusBadge({ status }: { status: IntradaySignal["status"] }) {
   return <span className={`px-1.5 py-0.5 rounded text-[9px] font-bold whitespace-nowrap ${map[status]}`}>{label}</span>;
 }
 
-function IntradayPositionCard({ s }: { s: IntradaySignal }) {
+function IntradayPositionCard({ s, t1Label = "1.5R", t2Label = "2R" }: { s: IntradaySignal; t1Label?: string; t2Label?: string }) {
   const isLong = s.direction === "long";
   const r = s.rMultiple;
   return (
@@ -6449,8 +6473,8 @@ function IntradayPositionCard({ s }: { s: IntradaySignal }) {
       <div className="grid grid-cols-2 gap-x-3 gap-y-0.5 text-[10px] tabular-nums">
         <div className="flex justify-between"><span className="text-muted-foreground">Entry</span><span className="font-medium">₹{ID_F2(s.entryPrice)}</span></div>
         <div className="flex justify-between"><span className="text-muted-foreground">Stop</span><span className="font-medium text-red-600">₹{ID_F2(s.stopPrice)}</span></div>
-        <div className="flex justify-between"><span className="text-muted-foreground">T1 (1.5R)</span><span className="font-medium text-emerald-600">₹{ID_F2(s.t1)}</span></div>
-        <div className="flex justify-between"><span className="text-muted-foreground">T2 (2R)</span><span className="font-medium text-emerald-700">₹{ID_F2(s.t2)}</span></div>
+        <div className="flex justify-between"><span className="text-muted-foreground">T1 ({t1Label})</span><span className="font-medium text-emerald-600">₹{ID_F2(s.t1)}</span></div>
+        <div className="flex justify-between"><span className="text-muted-foreground">T2 ({t2Label})</span><span className="font-medium text-emerald-700">₹{ID_F2(s.t2)}</span></div>
       </div>
       <div className="flex flex-wrap gap-x-2 gap-y-0.5 text-[9px] text-muted-foreground">
         <span>VWAP {s.vwapSide ?? "—"}</span>
@@ -6478,6 +6502,26 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
   const shortsLive = groups.live.filter((s: IntradaySignal) => s.direction === "short" && !s.extended);
   const armed = groups.armed.slice(0, 14) as IntradaySignal[];
   const invalid = groups.invalid as IntradaySignal[];
+
+  // Late-entry lane: VWAP pullback continuation for arrivals after the open.
+  const lateAll = (intraday?.lateSetups ?? []) as LateSetup[];
+  const toIdSignal = (s: LateSetup): IntradaySignal => ({
+    symbol: s.symbol,
+    status: s.status,
+    direction: s.direction,
+    orHigh: null, orLow: null, orMid: null, orComplete: true,
+    rangeWidthPct: null, rangeQuality: null,
+    vwap: s.vwap, vwapSide: null, rvol: null, orTurnover: null,
+    ltp: s.ltp, prevClose: null, dayChangePct: null,
+    triggerPrice: s.entryPrice, triggerTime: s.triggerTime,
+    entryPrice: s.entryPrice, stopPrice: s.stopPrice, t1: s.t1, t2: s.t2,
+    rMultiple: s.rMultiple, distancePct: null, lastBarTime: s.lastBarTime,
+    fno: s.fno, extPct: s.extPct, extended: s.extended,
+  });
+  const lateTrades = lateAll
+    .filter((s) => ["long", "long_t1", "long_t2", "short", "short_t1", "short_t2", "stopped"].includes(s.status) && !s.extended)
+    .map(toIdSignal);
+  const lateWatch = lateAll.filter((s) => s.status === "waiting" || s.status === "armed");
 
   const regimeName = ((regime?.regime || intraday?.regime?.regime || "") as string).toUpperCase();
   const gate = regimeName.includes("BEAR")
@@ -6526,7 +6570,7 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
         </CardHeader>
         <CardContent className="pt-0 space-y-2">
           <div className="flex flex-wrap gap-1.5 text-[9px] font-medium text-muted-foreground">
-            {["OR 9:15–9:30 IST", "LONG: 5m close > OR-high +0.05% & > VWAP", "SHORT: 5m close < OR-low & < VWAP", "Stop = OR midpoint", "T1 1.5R · T2 2R", "No fresh entries after 14:30", "Square-off 15:15", "Skip if already >2% past trigger"].map((chip) => (
+            {["OR 9:15–9:30 IST", "LONG: 5m close > OR-high +0.05% & > VWAP", "SHORT: 5m close < OR-low & < VWAP", "Stop = OR midpoint", "T1 1.5R · T2 2R", "No fresh entries after 14:30", "Square-off 15:15", "Skip if already >2% past trigger", "LATE: VWAP pullback · entries 10:30–14:30"].map((chip) => (
               <span key={chip} className="px-1.5 py-0.5 rounded border border-border bg-muted/40">{chip}</span>
             ))}
           </div>
@@ -6559,7 +6603,7 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
           )}
           {intraday?.counts && (
             <div className="text-[10px] text-muted-foreground">
-              {intraday.counts.withData}/{intraday.counts.scanned} Nifty-750 stocks · {intraday.counts.longs} long · {intraday.counts.shorts} short · {intraday.counts.stopped} stopped · {intraday.counts.armed} armed · {intraday.counts.invalid} chop{intraday.counts.extended ? ` · ${intraday.counts.extended} extended (skipped)` : ""}{intraday.counts.failed ? ` · ${intraday.counts.failed} fetch failed` : ""}
+              {intraday.counts.withData}/{intraday.counts.scanned} Nifty-750 stocks · {intraday.counts.longs} long · {intraday.counts.shorts} short · {intraday.counts.stopped} stopped · {intraday.counts.armed} armed · {intraday.counts.invalid} chop{intraday.counts.extended ? ` · ${intraday.counts.extended} extended (skipped)` : ""}{intraday.counts.late ? ` · ${intraday.counts.late} late setups` : ""}{intraday.counts.failed ? ` · ${intraday.counts.failed} fetch failed` : ""}
               {intraday.elapsedMs != null ? ` · ${(intraday.elapsedMs / 1000).toFixed(1)}s scan` : ""}
             </div>
           )}
@@ -6606,6 +6650,38 @@ function IntradayPanel({ intraday, runningIntraday, regime, onRunIntraday }: {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {shortsLive.slice(0, 9).map((s: IntradaySignal) => <IntradayPositionCard key={s.symbol} s={s} />)}
             </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {lateAll.length > 0 && (
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-xs flex items-center gap-1.5">
+              <Timer className="w-3.5 h-3.5 text-violet-600" /> Late entries — VWAP pullback continuation
+              <span className="text-muted-foreground font-normal">
+                ({lateTrades.filter((s) => s.status !== "stopped").length} live · {lateWatch.length} watch)
+              </span>
+            </CardTitle>
+            <CardDescription className="text-[10px]">
+              For arrivals after the open: a morning move ≥1% from VWAP, a pullback that touches VWAP and holds, then a 5m close resuming through the pullback extreme — no chasing the ORB that already ran. Entries 10:30–14:30 IST · stop beyond the pullback extreme · T1 1R · T2 1.5R · &gt;2% past entry skipped
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="pt-0 space-y-2">
+            {lateTrades.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                {lateTrades.slice(0, 9).map((s: IntradaySignal) => <IntradayPositionCard key={s.symbol} s={s} t1Label="1R" t2Label="1.5R" />)}
+              </div>
+            )}
+            {lateWatch.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {lateWatch.slice(0, 24).map((s) => (
+                  <span key={`${s.symbol}-${s.direction}`} className="px-1.5 py-0.5 rounded border border-border bg-muted/40 text-[10px]">
+                    <b>{s.symbol}</b> · {s.status === "armed" ? "pullback held" : "stretched"} · vwap ₹{ID_F2(s.vwap)} · move {ID_PCT(s.vwapExtPct)} · resume {s.direction === "long" ? ">" : "<"} ₹{ID_F2(s.breakLevel)} · stop ₹{ID_F2(s.pullLevel)}
+                  </span>
+                ))}
+              </div>
+            )}
           </CardContent>
         </Card>
       )}

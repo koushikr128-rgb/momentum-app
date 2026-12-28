@@ -4,7 +4,7 @@
 // RVOL and the grouping. Numbers are asserted, not eyeballed.
 import assert from "assert";
 import {
-  Bar, Signal, IST_OFFSET_S, orbSignal, vwap, rvolAt, splitSessions, groupSignals,
+  Bar, Signal, IST_OFFSET_S, orbSignal, lateSignal, vwap, rvolAt, splitSessions, groupSignals,
 } from "../src/lib/intraday";
 
 let passed = 0;
@@ -185,5 +185,103 @@ check("no bars → null", orbSignal("EMPTYCO", [], [], 100) === null);
 const g = groupSignals([s5, s1, s4, s3, s2]);
 check("group: live = triggered + stopped", g.live.length === 3 && g.armed.length === 1 && g.invalid.length === 1);
 check("group: live sorted by |R| desc", Math.abs(g.live[0].rMultiple ?? 0) >= Math.abs(g.live[1].rMultiple ?? 0));
+
+// ---------- 6. late entries: VWAP pullback continuation ----------
+// The engine decides against the CUMULATIVE vwap at each bar close; these
+// fixtures replicate that number independently so every threshold is honest.
+const cumVwap = (bars: Bar[], i: number): number => {
+  let pv = 0, vol = 0;
+  for (let k = 0; k <= i; k++) pv += ((bars[k].h + bars[k].l + bars[k].c) / 3) * bars[k].v, vol += bars[k].v;
+  return pv / vol;
+};
+
+// stretch (no touch) → touch (close holds above vwap) → resume close > pullback high
+const longLateBars: [string, number, number, number, number, number][] = [
+  ["09:15", 100, 100.8, 99.9, 100.5, 1000],
+  ["09:20", 100.5, 101.2, 100.4, 101, 1200],
+  ["09:25", 101, 101, 100.5, 100.8, 800],
+  ["09:30", 100.8, 101.3, 100.7, 101.1, 900],  // touches vwap but no ≥1% stretch yet → ignored
+  ["09:35", 101.1, 101.5, 100.9, 101.3, 900],  // same — still pre-move
+  ["09:40", 101.3, 102.5, 101.4, 102.3, 1100], // stretch ≥1% above running vwap, no touch
+  ["09:45", 102.3, 102.4, 101.2, 101.4, 800],  // pullback touches vwap, close holds → armed
+  ["09:50", 101.4, 101.8, 101.3, 101.6, 700],  // pullback continues, structure intact
+  ["10:35", 101.6, 102.7, 101.5, 102.7, 900],  // resume close > pullback high 102.4 (after 10:30)
+];
+const longLate = lateSignal("LATECO", session(DAY, longLateBars)) as NonNullable<ReturnType<typeof lateSignal>>;
+{
+  const stop = 101.2 * 0.999, risk = 102.7 - stop;
+  check("late: resume entry fired at 10:35", longLate.status === "long" && longLate.direction === "long");
+  check("late: entry = resume close", longLate.entryPrice === 102.7 && longLate.triggerTime === "10:35");
+  check("late: stop below pullback low", r(longLate.stopPrice) === r(stop) && r(longLate.pullLevel) === 101.2);
+  check("late: T1 1R / T2 1.5R", r(longLate.t1) === r(102.7 + risk) && r(longLate.t2) === r(102.7 + 1.5 * risk));
+  check("late: extension magnitude recorded", r(longLate.vwapExtPct) === r((102.7 / vwap(session(DAY, longLateBars))! - 1) * 100));
+  check("late: fresh entry not extended", longLate.extended === false && longLate.extPct === 0);
+}
+
+const armedLate = lateSignal("ARMEDL", session(DAY, longLateBars.slice(0, 8))) as NonNullable<ReturnType<typeof lateSignal>>;
+check("late: touch without resume → armed", armedLate.status === "armed" && armedLate.entryPrice == null && armedLate.triggerTime === "09:45" && armedLate.pullLevel === 101.2);
+
+const preWindow = [...longLateBars.slice(0, 8).map((b) => b), ["09:55", 101.6, 102.7, 101.6, 102.7, 900] as [string, number, number, number, number, number]];
+const preWinSig = lateSignal("PREWIN", session(DAY, preWindow)) as NonNullable<ReturnType<typeof lateSignal>>;
+check("late: resume before 10:30 does not enter", preWinSig.status === "armed" && preWinSig.entryPrice == null);
+
+const cutoffBars = [...longLateBars.slice(0, 8).map((b) => b), ["14:35", 101.6, 102.7, 101.6, 102.7, 900] as [string, number, number, number, number, number]];
+const cutoffSig = lateSignal("CUTL", session(DAY, cutoffBars)) as NonNullable<ReturnType<typeof lateSignal>>;
+check("late: resume after 14:30 cutoff stays armed", cutoffSig.status === "armed" && cutoffSig.entryPrice == null);
+
+const stopBars = [...longLateBars.map((b) => b), ["10:40", 102.7, 102.7, 101.0, 101.0, 800] as [string, number, number, number, number, number]];
+const stopSig = lateSignal("STOPL", session(DAY, stopBars)) as NonNullable<ReturnType<typeof lateSignal>>;
+check("late: close back through the stop → out at −1R", stopSig.status === "stopped" && stopSig.rMultiple === -1 && stopSig.entryPrice === 102.7);
+
+const chaseBars = [...longLateBars.map((b) => b), ["10:40", 102.7, 105.0, 102.6, 105.0, 800] as [string, number, number, number, number, number]];
+const chaseSig = lateSignal("CHASEL", session(DAY, chaseBars)) as NonNullable<ReturnType<typeof lateSignal>>;
+check("late: +2.24% past entry → extended (skipped)", chaseSig.status === "long_t1" && chaseSig.extended === true && r(chaseSig.extPct) === r((105.0 - 102.7) / 102.7 * 100));
+
+// vwap loss kills the thesis: the 10:35 break must NOT enter against the OLD
+// structure — it can only re-arm via a fresh touch
+const resetBars: [string, number, number, number, number, number][] = [
+  ...longLateBars.slice(0, 8).map((b) => b),
+  ["09:55", 101.4, 101.5, 100.9, 100.9, 700],  // closes below vwap → thesis dead, reset
+  ["10:35", 101.4, 102.7, 101.4, 102.7, 900],  // re-stretch + fresh touch same bar → re-armed, NOT entered
+];
+const resetSig = lateSignal("RESETL", session(DAY, resetBars)) as NonNullable<ReturnType<typeof lateSignal>>;
+check("late: vwap loss resets — re-arm only, no stale entry", resetSig.status === "armed" && resetSig.entryPrice == null && resetSig.triggerTime === "10:35");
+
+const waitingSig = lateSignal("WAITL", session(DAY, longLateBars.slice(0, 6))) as NonNullable<ReturnType<typeof lateSignal>>;
+check("late: stretched but no pullback yet → waiting", waitingSig.status === "waiting" && waitingSig.entryPrice == null && waitingSig.pullLevel == null);
+
+// risk floor: pullback hugging vwap + shallow resume → microscopic R stays armed
+const tightBars: [string, number, number, number, number, number][] = [
+  ["09:15", 100, 100.8, 99.9, 100.5, 1000],
+  ["09:20", 100.5, 101.2, 100.4, 101, 1200],
+  ["09:25", 101, 101, 100.5, 100.8, 800],
+  ["09:30", 100.8, 101.5, 100.7, 101.2, 900],
+  ["09:35", 101.2, 102.2, 101.1, 102, 900],
+  ["09:40", 102, 102.8, 101.6, 102.6, 1100],   // stretch
+  ["09:45", 102.6, 101.45, 101.28, 101.35, 800], // touch hugging vwap (low 101.28)
+  ["10:35", 101.35, 101.46, 101.3, 101.456, 900], // shallow resume — risk < 0.3%
+];
+const tightSig = lateSignal("TIGHTL", session(DAY, tightBars)) as NonNullable<ReturnType<typeof lateSignal>>;
+check("late: risk floor — microscopic stop stays armed", tightSig.status === "armed" && tightSig.entryPrice == null);
+
+// short mirror
+const shortLateBars: [string, number, number, number, number, number][] = [
+  ["09:15", 100, 100.3, 99.6, 99.9, 900],
+  ["09:20", 99.9, 100, 99.5, 99.7, 1000],
+  ["09:25", 99.7, 99.9, 99.4, 99.6, 800],
+  ["09:30", 99.6, 99.8, 98.9, 99.1, 900],
+  ["09:35", 99.1, 99.3, 98.2, 98.5, 1000],  // stretch ≥1% below running vwap
+  ["09:40", 98.5, 98.8, 97.9, 98.1, 800],   // still stretched, no touch yet
+  ["09:45", 98.1, 99.0, 98.0, 98.6, 800],   // pullback up to vwap, close holds below → armed
+  ["10:35", 98.6, 98.7, 97.4, 97.5, 900],   // resume close < pullback low 98.0 (after 10:30)
+];
+const shortLate = lateSignal("LATES", session(DAY, shortLateBars)) as NonNullable<ReturnType<typeof lateSignal>>;
+{
+  // the 09:35 bar spans vwap→−1.2% in one bar: it stretches AND touches, so the
+  // engine arms immediately with that bar's high as the pullback anchor
+  const stop = 99.3 * 1.001, risk = stop - 97.5;
+  check("late short: resume entry fired", shortLate.status === "short" && shortLate.direction === "short");
+  check("late short: entry/stop/targets", shortLate.entryPrice === 97.5 && r(shortLate.stopPrice) === r(stop) && r(shortLate.t1) === r(97.5 - risk) && r(shortLate.t2) === r(97.5 - 1.5 * risk) && r(shortLate.pullLevel) === 99.3);
+}
 
 console.log(`\n${passed} checks passed${process.exitCode ? " (with failures)" : ""}`);
