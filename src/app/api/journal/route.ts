@@ -19,6 +19,7 @@
 
 import { NextResponse } from "next/server";
 import { promises as fs } from "fs";
+import { existsSync as fsExists } from "fs";
 import path from "path";
 
 export const runtime = "nodejs";
@@ -60,9 +61,112 @@ async function writeJournal(d: any): Promise<void> {
   await fs.rename(tmp, JOURNAL_PATH);
 }
 
+// ---------------------------------------------------------------------------
+// GitHub bridge — makes the journal survive server switches and restarts.
+//
+// The sandbox and the public site are DIFFERENT servers, each with its own
+// data/trade_journal.json ("disappeared again" when the user moved to the
+// published site). The repo mirror already published latest_screen.json this
+// way: the sandbox can git-push (credentials in .git), the public site can
+// read raw.githubusercontent.com without any credentials:
+//
+//   sandbox POST /api/journal → local file → throttled git push to the repo
+//   public  GET  /api/journal → local file empty? → adopt the GitHub copy
+//
+// On the public cloud there is no .git (packing skips it), so pushes silently
+// no-op there and the instance's own updates stay local until the next deploy
+// seeds it. The repo copy is the durable cross-server backup.
+// ---------------------------------------------------------------------------
+const GITHUB_RAW_JOURNAL =
+  "https://raw.githubusercontent.com/koushikr128-rgb/momentum-app/main/data/trade_journal.json";
+
+function journalHasContent(d: any): boolean {
+  if (!d || typeof d !== "object") return false;
+  for (const k of ["positions", "closedTrades", "watchlist", "heldStocks"] as const) {
+    if (Array.isArray(d[k]) && d[k].length > 0) return true;
+  }
+  return false;
+}
+
+let lastGithubFetchMs = 0;
+async function fetchGithubJournal(): Promise<any | null> {
+  // Throttle: raw is cache-busted but GitHub's CDN can lag ~30-60s behind a
+  // push; don't hammer it on every cold read.
+  if (Date.now() - lastGithubFetchMs < 30_000) return null;
+  lastGithubFetchMs = Date.now();
+  try {
+    const res = await fetch(`${GITHUB_RAW_JOURNAL}?t=${Date.now().toString(36)}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const d = await res.json();
+    return d && typeof d === "object" ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+let lastPushedAt = 0;
+let lastPushedJson = "";
+let pushInFlight: Promise<void> | null = null;
+
+// Best-effort background git push of the CURRENT journal file. Serialized and
+// throttled (min 3 min between pushes; only when the content actually changed)
+// because journal POSTs are debounced-but-frequent while git push is slow.
+function scheduleJournalPush() {
+  const gitDir = path.join(process.cwd(), ".git");
+  if (!fsExists(gitDir)) return; // public cloud: no repo — local copy only
+  if (pushInFlight) return;
+  pushInFlight = (async () => {
+    try {
+      await new Promise((r) => setTimeout(r, 4000)); // let bursts of POSTs settle
+      const raw = await fs.readFile(JOURNAL_PATH, "utf-8");
+      if (raw === lastPushedJson) return; // nothing changed since last push
+      if (Date.now() - lastPushedAt < 3 * 60_000) return; // rate-limit
+      const { exec } = await import("child_process");
+      const { promisify } = await import("util");
+      const execAsync = promisify(exec);
+      const gitEnv = {
+        ...process.env,
+        GIT_AUTHOR_NAME: "koushikr128-rgb",
+        GIT_AUTHOR_EMAIL: "koushikr128-rgb@users.noreply.github.com",
+        GIT_COMMITTER_NAME: "koushikr128-rgb",
+        GIT_COMMITTER_EMAIL: "koushikr128-rgb@users.noreply.github.com",
+      };
+      await execAsync("git add data/trade_journal.json", { cwd: process.cwd(), timeout: 15000 });
+      try {
+        await execAsync(`git commit -m "journal sync — ${new Date().toISOString()}"`, {
+          cwd: process.cwd(), timeout: 15000, env: gitEnv,
+        });
+      } catch (e: any) {
+        if (/nothing to commit|no changes added/i.test(String(e?.message))) return;
+        throw e;
+      }
+      await execAsync("git push origin main", { cwd: process.cwd(), timeout: 30000 });
+      lastPushedAt = Date.now();
+      lastPushedJson = raw;
+    } catch (e: any) {
+      // Never surface push failures — the local file is already written.
+      console.log("[journal] github push skipped:", String(e?.message || e).slice(0, 120));
+    } finally {
+      pushInFlight = null;
+    }
+  })();
+}
+
 export async function GET() {
   try {
     const d = await readJournal();
+    // Fresh/empty server (new deploy, new origin, recycled instance): adopt the
+    // GitHub mirror copy so the journal follows the user across servers.
+    if (!journalHasContent(d)) {
+      const remote = await fetchGithubJournal();
+      if (journalHasContent(remote)) {
+        try { await writeJournal(remote); } catch {}
+        return NextResponse.json({ data: remote, updatedAt: remote.updatedAt || null, source: "github" });
+      }
+    }
     if (!d) return NextResponse.json({ data: null });
     return NextResponse.json({ data: d, updatedAt: d.updatedAt || null });
   } catch (e: any) {
@@ -89,6 +193,8 @@ export async function POST(req: Request) {
       next.telegramConfig = body.telegramConfig;
     }
     await writeJournal(next);
+    // Mirror the merged journal to the GitHub repo (sandbox only, throttled).
+    if (journalHasContent(next)) scheduleJournalPush();
     return NextResponse.json({ ok: true, updatedAt: next.updatedAt });
   } catch (e: any) {
     return NextResponse.json({ ok: false, error: String(e?.message || e).slice(0, 140) }, { status: 200 });

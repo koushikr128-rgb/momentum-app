@@ -128,7 +128,11 @@ async function tryNse(topN: number, rsiMin: number, mcapMin: number, volMin: num
     const { stdout, stderr } = await execFileAsync(
       PYTHON,
       [NSE_SCRIPT, "screen", String(topN), filtersJson],
-      { timeout: 110_000, maxBuffer: 50 * 1024 * 1024, env: PY_ENV }
+      // 165s: the public cloud box has 1 vCPU — the same scan that takes ~26s on
+      // the multi-core sandbox can take 60-120s there. Background refresh is not
+      // bound by maxDuration, so give the weak box headroom instead of killing
+      // a scan that was about to finish (a timeout here = "live scan failed").
+      { timeout: 165_000, maxBuffer: 50 * 1024 * 1024, env: PY_ENV }
     );
     const lastLine = stdout.trim().split("\n").pop();
     if (!lastLine) {
@@ -309,11 +313,26 @@ export async function GET(req: Request) {
             // Do NOT record it as a fresh success: flag it so the UI can tell the
             // user the refresh didn't produce new data (the exact
             // "still 17th December even after refresh" bug).
+            // Tone depends on the snapshot's age: a snapshot from earlier TODAY
+            // is still current data — saying "failed ... snapshot from 29 Dec"
+            // for today's own snapshot reads like an error when it isn't one.
             const ts = result.publishedAt || result.runAt;
-            const dt = ts ? new Date(ts).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "the last successful scan";
+            const t = ts ? Date.parse(ts) : NaN;
+            const ageH = Number.isFinite(t) ? (Date.now() - t) / 3_600_000 : Infinity;
+            let note: string;
+            if (Number.isFinite(t) && ageH < 8) {
+              const w = new Date(t + IST_OFFSET_MS);
+              const hh = String(w.getUTCHours()).padStart(2, "0");
+              const mm = String(w.getUTCMinutes()).padStart(2, "0");
+              note = `Live refresh could not reach the data sources from the server just now — still showing today's snapshot taken at ${hh}:${mm} IST. Click Run Screen to retry.`;
+            } else {
+              const dt = ts ? new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "the last successful scan";
+              const ageTxt = Number.isFinite(t) ? ` (${Math.round(ageH)}h old)` : "";
+              note = `Live scan failed (data sources are unreachable from this server right now) — still showing the snapshot from ${dt}${ageTxt}. The next load retries automatically; click Run Screen to retry now.`;
+            }
             result = {
               ...result, stale: true, liveBlocked: true,
-              warning: `Live scan failed (NSE mirror and fallback sources are unreachable from this server right now) — still showing the snapshot from ${dt}. The next load retries automatically; click Run Screen to retry now.`,
+              warning: note,
             };
           }
           cache.set(cacheKey, { data: result, ts: Date.now() });

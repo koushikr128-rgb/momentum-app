@@ -77,7 +77,8 @@ async function tryNseShorts(topN: number, rsiMax: number, mcapMin: number, volMi
     const { stdout, stderr } = await execFileAsync(
       PYTHON,
       [NSE_SCRIPT, "shorts", String(SCAN_TOP_N), filtersJson],
-      { timeout: 110_000, maxBuffer: 50 * 1024 * 1024, env: PY_ENV }
+      // 165s — same 1-vCPU headroom rationale as the screen route.
+      { timeout: 165_000, maxBuffer: 50 * 1024 * 1024, env: PY_ENV }
     );
     const lastLine = stdout.trim().split("\n").pop();
     if (!lastLine) {
@@ -133,11 +134,25 @@ function triggerBackgroundRefresh(cacheKey: string, rsiMax: number, mcapMin: num
       }
       if (result) {
         if (liveFailed) {
+          // Same age-aware tone as the screen route: a snapshot taken earlier
+          // today is still current data — don't alarm the user about it.
           const ts = result.publishedAt || result.runAt;
-          const dt = ts ? new Date(ts).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "the last successful scan";
+          const t = ts ? Date.parse(ts) : NaN;
+          const ageH = Number.isFinite(t) ? (Date.now() - t) / 3_600_000 : Infinity;
+          let note: string;
+          if (Number.isFinite(t) && ageH < 8) {
+            const w = new Date(t + IST_OFFSET_MS);
+            const hh = String(w.getUTCHours()).padStart(2, "0");
+            const mm = String(w.getUTCMinutes()).padStart(2, "0");
+            note = `Live refresh could not reach the data sources from the server just now — still showing today's snapshot taken at ${hh}:${mm} IST. Click Run Breakdown to retry.`;
+          } else {
+            const dt = ts ? new Date(t).toLocaleDateString("en-IN", { day: "numeric", month: "short" }) : "the last successful scan";
+            const ageTxt = Number.isFinite(t) ? ` (${Math.round(ageH)}h old)` : "";
+            note = `Live shorts scan failed (data sources are unreachable from this server right now) — still showing the snapshot from ${dt}${ageTxt}. The next load retries automatically; click Run Breakdown to retry now.`;
+          }
           result = {
             ...result, stale: true, liveBlocked: true,
-            warning: `Live shorts scan failed — still showing the snapshot from ${dt}. The next load retries automatically; click Run Breakdown to retry now.`,
+            warning: note,
           };
         }
         cache.set(cacheKey, { data: result, ts: Date.now() });

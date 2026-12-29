@@ -43,7 +43,12 @@ import numpy as np
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from yfinance_backend import compute_metrics, compute_bear_metrics, _compute_pullback_bridge, _lookup_csv, _fuzzy_match_csv  # identical math as the Yahoo backend
 
-BASE = "/home/z/my-project"
+# Project root = parent of the scripts/ dir (works in the sandbox AND on the
+# cloud where the app root is /app, not /home/z/my-project). Hardcoding the
+# sandbox path made every cloud scan die with "no NSE history" even though the
+# 14MB store was sitting right there in /app/data — the root cause of the
+# "Live scan failed … still showing the snapshot" error on the published site.
+BASE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 HISTORY_PATH = os.path.join(BASE, "data", "nse_history.csv.gz")
 MIRROR_RAW = "https://raw.githubusercontent.com/Chaudharyrohit2506/Bhavcopy/main/data/raw"
 MIRROR_DIR_API = "https://api.github.com/repos/Chaudharyrohit2506/Bhavcopy/contents/data/raw"
