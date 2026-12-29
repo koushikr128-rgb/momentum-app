@@ -1451,6 +1451,94 @@ export default function Home() {
     try { localStorage.setItem("nifty_screen_history", JSON.stringify(screenHistory.slice(-200))); } catch {}
   }, [screenHistory, hydrated]);
 
+  // ===== Server-backed journal sync =====
+  // localStorage is per-origin: every new domain (new preview subdomain, the
+  // public site) starts with an EMPTY journal — "all my trades disappeared".
+  // The server copy (data/trade_journal.json via /api/journal) is now the
+  // cross-origin source of truth; localStorage stays the instant-load mirror.
+  const journalSyncing = useRef(false);
+  const journalPushTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Mount pull: adopt server-only entries (union) so nothing is ever lost, and
+  // push the local journal up when the server copy is empty — that push is also
+  // the recovery path for data still sitting in an old domain's localStorage.
+  useEffect(() => {
+    if (!hydrated) return;
+    (async () => {
+      try {
+        const res = await fetch("/api/journal", { cache: "no-store" });
+        const j = await res.json();
+        const server = (j && j.data) || {};
+        journalSyncing.current = true;
+        setTimeout(() => { journalSyncing.current = false; }, 2000);
+        const objList = (a: any, symField?: string) =>
+          Array.isArray(a) ? a.filter((x) => x && typeof x === "object" && (!symField || typeof x[symField] === "string")) : [];
+        const unionById = (local: any[], remote: any[]) => {
+          const map = new Map<string, any>();
+          for (const it of remote || []) if (it?.id) map.set(it.id, it);
+          for (const it of local || []) if (it?.id) map.set(it.id, it); // local edits win
+          return map.size ? [...map.values()] : local;
+        };
+        const unionBy = (local: any[], remote: any[], field?: string) => {
+          const keyOf = (x: any) => (field ? String(x?.[field] ?? "") : JSON.stringify(x));
+          const seen = new Set((local || []).map(keyOf));
+          const add = (remote || []).filter((x) => !seen.has(keyOf(x)));
+          return add.length ? [...(local || []), ...add] : local;
+        };
+        if (Array.isArray(server.positions) && server.positions.length)
+          setPositions(prev => unionById(prev, objList(server.positions, "symbol")));
+        if (Array.isArray(server.closedTrades) && server.closedTrades.length)
+          setClosedTrades(prev => unionById(prev, objList(server.closedTrades, "symbol")));
+        if (Array.isArray(server.watchlist) && server.watchlist.length)
+          setWatchlist(prev => unionBy(prev, objList(server.watchlist, "symbol"), "symbol"));
+        if (Array.isArray(server.heldStocks) && server.heldStocks.length)
+          setHeldStocks(prev => {
+            const merged = unionBy(prev, server.heldStocks.filter((x: any) => typeof x === "string" || (x && typeof x === "object")));
+            heldStocksRef.current = merged;
+            return merged;
+          });
+        if (Array.isArray(server.screenHistory) && server.screenHistory.length) {
+          const cutoff = Date.now() - 90 * 24 * 60 * 60 * 1000;
+          setScreenHistory(prev => unionBy(prev, server.screenHistory.filter((s: any) => s && typeof s === "object" && new Date(s.date).getTime() > cutoff), "date").slice(-200));
+        }
+        if (Array.isArray(server.changeHistory) && server.changeHistory.length)
+          setChangeHistory(prev => unionBy(prev, server.changeHistory.filter((x: any) => x && typeof x === "object")).slice(-20));
+        // Push-up when the server copy is missing a key the browser still holds.
+        const needPush: Record<string, unknown> = {};
+        if (!Array.isArray(server.positions) || server.positions.length === 0) { if (positions.length) needPush.positions = positions; }
+        if (!Array.isArray(server.closedTrades) || server.closedTrades.length === 0) { if (closedTrades.length) needPush.closedTrades = closedTrades; }
+        if (!Array.isArray(server.watchlist) || server.watchlist.length === 0) { if (watchlist.length) needPush.watchlist = watchlist; }
+        if (!Array.isArray(server.heldStocks) || server.heldStocks.length === 0) { if (heldStocks.length) needPush.heldStocks = heldStocks; }
+        if (!Array.isArray(server.screenHistory) || server.screenHistory.length === 0) { if (screenHistory.length) needPush.screenHistory = screenHistory.slice(-200); }
+        if (!Array.isArray(server.changeHistory) || server.changeHistory.length === 0) { if (changeHistory.length) needPush.changeHistory = changeHistory.slice(-20); }
+        if (Object.keys(needPush).length) {
+          await fetch("/api/journal", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(needPush) }).catch(() => {});
+        }
+      } catch { /* offline / server busy — localStorage mirror still works */ }
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated]);
+
+  // Debounced push of every journal change to the server (last writer wins per key).
+  useEffect(() => {
+    if (!hydrated || journalSyncing.current) return;
+    if (journalPushTimer.current) clearTimeout(journalPushTimer.current);
+    journalPushTimer.current = setTimeout(() => {
+      fetch("/api/journal", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          positions, closedTrades, watchlist, heldStocks,
+          screenHistory: screenHistory.slice(-200),
+          changeHistory: changeHistory.slice(-20),
+          telegramConfig,
+        }),
+      }).catch(() => {});
+    }, 1500);
+    return () => { if (journalPushTimer.current) clearTimeout(journalPushTimer.current); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, positions, closedTrades, watchlist, heldStocks, screenHistory, changeHistory, telegramConfig]);
+
   useEffect(() => {
     if (screen?.top10?.length > 0 && screen.runAt) {
       const snapshot: ScreenSnapshot = {
