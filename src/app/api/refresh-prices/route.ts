@@ -25,7 +25,7 @@ const NSE_SCRIPT = path.join(process.cwd(), "scripts", "nse_backend.py");
 const NSE_READY = fs.existsSync(NSE_SCRIPT) && fs.existsSync(path.join(process.cwd(), "data", "nse_history.csv.gz"));
 const SYSTEM_CA = fs.existsSync("/etc/ssl/certs/ca-certificates.crt")
   ? "/etc/ssl/certs/ca-certificates.crt" : undefined;
-const PY_ENV = { ...process.env, PYTHONPATH: "",
+const PY_ENV = { ...process.env, PYTHONPATH: process.env.PYTHONPATH || "",
   ...(SYSTEM_CA ? { CURL_CA_BUNDLE: SYSTEM_CA, SSL_CERT_FILE: SYSTEM_CA } : {}) };
 
 const IS_SANDBOX = !process.env.RENDER_URL && process.env.VERCEL !== "1";

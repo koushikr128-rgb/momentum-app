@@ -62,7 +62,7 @@ export async function GET(req: Request) {
       execAsync(`${py} ${script} analyze ${clean}`, {
         timeout: 25000,
         maxBuffer: 5 * 1024 * 1024,
-        env: { ...process.env, PYTHONPATH: "" },
+        env: { ...process.env, PYTHONPATH: process.env.PYTHONPATH || "" },
       });
 
     // 2a. NSE store (nse_backend.py) — primary

@@ -21,7 +21,7 @@ export interface Nifty750Stock {
 }
 
 let cachedData: Nifty750Stock[] | null = null;
-const CSV_PATH = "/home/z/my-project/data/nifty750.csv";
+const CSV_PATH = path.join(process.cwd(), "data", "nifty750.csv");
 
 /**
  * Parse a market cap string like "?42,423.08" → 42423.08

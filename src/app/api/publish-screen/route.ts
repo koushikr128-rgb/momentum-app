@@ -3,7 +3,7 @@
 // Vercel reads this file at runtime for instant screen display.
 
 import { NextResponse } from "next/server";
-import { writeFile } from "fs/promises";
+import { writeFile, rename } from "fs/promises";
 import { exec } from "child_process";
 import { promisify } from "util";
 import path from "path";
@@ -28,7 +28,10 @@ export async function POST(req: Request) {
       publishedAt: new Date().toISOString(),
       publishedFrom: "sandbox",
     };
-    await writeFile(filePath, JSON.stringify(dataToSave, null, 2));
+    // Atomic write (tmp + rename) — prevents torn published JSON.
+    const tmpPath = filePath + ".tmp";
+    await writeFile(tmpPath, JSON.stringify(dataToSave, null, 2));
+    await rename(tmpPath, filePath);
 
     // Git commit + push to GitHub
     // This triggers Vercel auto-deploy with the new data

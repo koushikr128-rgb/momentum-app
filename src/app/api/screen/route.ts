@@ -42,7 +42,7 @@ const SYSTEM_CA_SCREEN = fs.existsSync("/etc/ssl/certs/ca-certificates.crt")
 // curl_cffi), so no PYTHONPATH is needed at all.
 const PY_ENV = {
   ...process.env,
-  PYTHONPATH: "",
+  PYTHONPATH: process.env.PYTHONPATH || "",
   ...(SYSTEM_CA_SCREEN ? { CURL_CA_BUNDLE: SYSTEM_CA_SCREEN, SSL_CERT_FILE: SYSTEM_CA_SCREEN } : {}),
 };
 // True only when the Python backend + its vendored deps actually exist on this machine.
@@ -89,7 +89,10 @@ async function persistScreenToDisk(data: any) {
     const pathAsync = await import("path");
     const filePath = pathAsync.join(process.cwd(), "data", "latest_screen.json");
     const payload = { ...data, publishedAt: new Date().toISOString() };
-    await fsAsync.writeFile(filePath, JSON.stringify(payload, null, 2));
+    // Atomic write (tmp + rename) — prevents torn JSON snapshots at build time.
+    const tmpPath = filePath + ".tmp";
+    await fsAsync.writeFile(tmpPath, JSON.stringify(payload, null, 2));
+    await fsAsync.rename(tmpPath, filePath);
     console.log("[screen] persisted fresh scan to data/latest_screen.json");
   } catch (e: any) {
     console.log("[screen] persist failed:", e.message);

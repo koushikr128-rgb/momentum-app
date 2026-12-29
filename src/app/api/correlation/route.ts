@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server";
 import { spawn } from "child_process";
 import fs from "fs";
+import path from "path";
 import { AllocationStock } from "@/lib/indicators";
 
 export const runtime = "nodejs";
@@ -17,8 +18,8 @@ export const maxDuration = 120;
 // the import ("numpy._core._multiarray_umath").
 const PYTHON = process.env.PYTHON
   || (fs.existsSync("/home/z/.venv/bin/python3") ? "/home/z/.venv/bin/python3" : "/usr/bin/python3");
-const SCRIPT = "/home/z/my-project/scripts/correlation_backend.py";
-const PY_ENV = { ...process.env, PYTHONPATH: "" };
+const SCRIPT = path.join(process.cwd(), "scripts", "correlation_backend.py");
+const PY_ENV = { ...process.env, PYTHONPATH: process.env.PYTHONPATH || "" };
 
 export async function POST(req: Request) {
   try {

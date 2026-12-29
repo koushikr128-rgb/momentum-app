@@ -113,7 +113,7 @@ async function fetchNiftyViaPython(): Promise<{
       || (fs.existsSync("/home/z/.venv/bin/python3") ? "/home/z/.venv/bin/python3" : "python3");
     const { stdout, stderr } = await execFileAsync(
       python, [nseScript, "nifty"],
-      { timeout: 25_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, PYTHONPATH: "" } }
+      { timeout: 25_000, maxBuffer: 10 * 1024 * 1024, env: { ...process.env, PYTHONPATH: process.env.PYTHONPATH || "" } }
     );
     if (stderr) console.error("[regime] NSE stderr:", stderr.slice(0, 200));
     const data = JSON.parse(stdout.trim().split("\n").pop() || "{}");
@@ -156,7 +156,7 @@ async function fetchNiftyViaPython(): Promise<{
         // No PYTHONPATH=pylibs: pylibs' numpy is a 3.13 wheel that shadows
         // the venv numpy under python3.12 and breaks the import. The venv
         // carries the full stack now.
-        PYTHONPATH: "",
+        PYTHONPATH: process.env.PYTHONPATH || "",
         ...(SYSTEM_CA ? { CURL_CA_BUNDLE: SYSTEM_CA, SSL_CERT_FILE: SYSTEM_CA } : {}),
       },
     });
@@ -296,7 +296,10 @@ loadRegimeFromDisk();
 async function persistRegimeToDisk(state: RegimeState) {
   try {
     const fsAsync = await import("fs/promises");
-    await fsAsync.writeFile(REGIME_CACHE_PATH, JSON.stringify({ state, at: Date.now() }, null, 2));
+    // Atomic write (tmp + rename) — prevents torn cache JSON.
+    const tmpPath = REGIME_CACHE_PATH + ".tmp";
+    await fsAsync.writeFile(tmpPath, JSON.stringify({ state, at: Date.now() }, null, 2));
+    await fsAsync.rename(tmpPath, REGIME_CACHE_PATH);
   } catch (e: any) {
     console.log("[regime] disk persist failed:", e.message);
   }

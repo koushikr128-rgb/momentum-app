@@ -5,6 +5,7 @@ import { execFile } from "child_process";
 import { promisify } from "util";
 import { existsSync } from "fs";
 import { promises as fs } from "fs";
+import path from "path";
 
 const execFileAsync = promisify(execFile);
 export const runtime = "nodejs";
@@ -16,8 +17,8 @@ export const maxDuration = 300;
 // venv's numpy under 3.12 and crash the import ("numpy._core._multiarray_umath").
 const PYTHON = process.env.PYTHON
   || (existsSync("/home/z/.venv/bin/python3") ? "/home/z/.venv/bin/python3" : "/usr/bin/python3");
-const SCRIPT = "/home/z/my-project/scripts/backtest_backend.py";
-const PY_ENV = { ...process.env, PYTHONPATH: "" };
+const SCRIPT = path.join(process.cwd(), "scripts", "backtest_backend.py");
+const PY_ENV = { ...process.env, PYTHONPATH: process.env.PYTHONPATH || "" };
 
 // 1-hour cache — backtest takes ~30-60s and rarely changes intra-day
 let cache: { data: unknown; ts: number } | null = null;

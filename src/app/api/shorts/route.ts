@@ -20,7 +20,7 @@ const PYTHON = process.env.PYTHON
   || (fs.existsSync("/home/z/.venv/bin/python3") ? "/home/z/.venv/bin/python3" : "python3");
 const NSE_SCRIPT = path.join(process.cwd(), "scripts", "nse_backend.py");
 const NSE_READY = fs.existsSync(NSE_SCRIPT) && fs.existsSync(path.join(process.cwd(), "data", "nse_history.csv.gz"));
-const PY_ENV = { ...process.env, PYTHONPATH: "" };
+const PY_ENV = { ...process.env, PYTHONPATH: process.env.PYTHONPATH || "" };
 const VENV = "/home/z/.venv/bin/python3";
 
 const SCAN_TOP_N = 50; // one scan feeds every topN — topN is applied at serve time
@@ -63,7 +63,10 @@ function healVenv(errText: string) {
 async function persistShortsToDisk(data: any) {
   try {
     const payload = { ...data, publishedAt: new Date().toISOString(), publishedFrom: "sandbox" };
-    await fs.promises.writeFile(PUBLISHED_PATH, JSON.stringify(payload, null, 2));
+    // Atomic write (tmp + rename) — a torn write once corrupted the published cache.
+    const tmpPath = PUBLISHED_PATH + ".tmp";
+    await fs.promises.writeFile(tmpPath, JSON.stringify(payload, null, 2));
+    await fs.promises.rename(tmpPath, PUBLISHED_PATH);
   } catch {}
 }
 
@@ -268,8 +271,34 @@ export async function GET(req: Request) {
       topN, filters: { rsiMax, mcapMin, volMin, fnoOnly },
     });
   }
+  // Self-diagnostics: make cloud failures self-explaining instead of opaque.
+  const diag: Record<string, unknown> = { cwd: process.cwd(), pyPath: PYTHON, pyEnvPath: PY_ENV.PYTHONPATH || null };
+  try {
+    const pubExists = fs.existsSync(PUBLISHED_PATH);
+    diag.pubExists = pubExists;
+    diag.pubSize = pubExists ? fs.statSync(PUBLISHED_PATH).size : 0;
+    if (pubExists) {
+      const j = JSON.parse(fs.readFileSync(PUBLISHED_PATH, "utf-8"));
+      diag.pubTop10 = (j.top10 || []).length;
+    }
+  } catch (e: any) {
+    diag.pubError = String(e?.message || e).slice(0, 140);
+  }
+  diag.scriptExists = fs.existsSync(NSE_SCRIPT);
+  try {
+    const gzPath = path.join(process.cwd(), "data", "nse_history.csv.gz");
+    diag.gzExists = fs.existsSync(gzPath);
+    diag.gzSize = diag.gzExists ? fs.statSync(gzPath).size : 0;
+  } catch {}
+  try {
+    const { stdout, stderr } = await execFileAsync(PYTHON, ["--version"], { timeout: 5000, env: PY_ENV });
+    diag.pyVer = (stdout || stderr).trim();
+  } catch (e: any) {
+    diag.pyVer = "EXEC_FAIL: " + String(e?.message || e).slice(0, 140);
+  }
   return NextResponse.json({
     error: "Shorts scan failed — NSE store unavailable. Run `python3 scripts/nse_backend.py sync` and retry.",
+    diag,
     universeSize: 0, passedData: 0, passedWeak: 0, passedMc: 0, top10: [],
     runAt: new Date().toISOString(),
     elapsedMs: Date.now() - start, cached: false,

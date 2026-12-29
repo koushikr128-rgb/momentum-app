@@ -26,7 +26,7 @@ const SYSTEM_CA = fs.existsSync("/etc/ssl/certs/ca-certificates.crt")
   ? "/etc/ssl/certs/ca-certificates.crt" : undefined;
 const PY_ENV = {
   ...process.env,
-  PYTHONPATH: "",
+  PYTHONPATH: process.env.PYTHONPATH || "",
   ...(SYSTEM_CA ? { CURL_CA_BUNDLE: SYSTEM_CA, SSL_CERT_FILE: SYSTEM_CA } : {}),
 };
 
