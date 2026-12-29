@@ -19,7 +19,7 @@ import { NextResponse } from "next/server";
 import fs from "fs";
 import path from "path";
 import {
-  Bar, Signal, istDayKey, istMinuteOfDay, orbSignal, splitSessions, vwap,
+  Bar, Signal, LateSetup, istDayKey, istMinuteOfDay, lateSignal, orbSignal, splitSessions, vwap,
   SESSION_START_MIN, OR_END_MIN,
 } from "@/lib/intraday";
 
@@ -219,6 +219,7 @@ async function computeIntraday(): Promise<any> {
 
   let failed = 0;
   const signals: Signal[] = [];
+  const late: LateSetup[] = [];
   const orRanked: { sym: string; turnover: number; bars: Bar[]; priorSessions: Bar[][]; prevClose: number | null; signal: Signal }[] = [];
   let dataDate: string | null = null; // IST date of the bars actually scanned
 
@@ -233,6 +234,9 @@ async function computeIntraday(): Promise<any> {
     if (!sig) continue;
     sig.fno = foSet.has(sig.symbol);
     signals.push(sig);
+    // late-entry lane: VWAP pullback continuation for arrivals after the open
+    const lateSig = lateSignal(p.sym, todaySession);
+    if (lateSig) { lateSig.fno = foSet.has(lateSig.symbol); late.push(lateSig); }
     if ((sig.orTurnover ?? 0) > 0) {
       orRanked.push({ sym: p.sym, turnover: sig.orTurnover!, bars: p.bars, priorSessions, prevClose: p.prevClose });
     }
@@ -275,6 +279,7 @@ async function computeIntraday(): Promise<any> {
     regime: gate,
     nifty,
     signals,
+    lateSetups: late,
     counts: {
       scanned: symbols.length,
       withData: signals.length,
@@ -286,6 +291,7 @@ async function computeIntraday(): Promise<any> {
       invalid: count((s) => s.status === "invalid"),
       waiting: count((s) => s.status === "waiting"),
       extended: count((s) => s.extended === true),
+      late: late.length,
     },
     elapsedMs: Date.now() - start,
   };

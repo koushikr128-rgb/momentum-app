@@ -370,6 +370,259 @@ export function orbSignal(
 
 const LIVE_STATUSES: SignalStatus[] = ["long", "long_t1", "long_t2", "short", "short_t1", "short_t2", "stopped"];
 
+// ---- Late entries: VWAP pullback continuation -----------------------------
+//
+// Why: an ORB trigger is only tradeable near its trigger bar. Hours later the
+// opening range is stale — the "stop at OR mid" is meaningless far away and the
+// morning edge (range expansion on institutional flow) is gone. What stays
+// tradeable all day is the pullback to VWAP: fair value is institutionally
+// anchored, so a morning move that stretches away from VWAP and then pulls
+// back to it offers a tight, well-defined continuation entry instead of a chase.
+//
+//   * LONG: post-OR price stretches ≥1% above session VWAP, pulls back to a
+//     touch of VWAP (low within 0.15%, close holds above), then a 5m CLOSE
+//     breaks the pullback high → resume entry. Stop below the pullback low.
+//   * SHORT: mirror below VWAP.
+//   * Entries only from 10:30 IST (pullbacks before that are ORB territory)
+//     and never after the 14:30 fresh-entry cutoff.
+//   * Targets 1R / 1.5R — smaller than ORB's because the session is older.
+//   * Risk floor 0.3%: if the pullback hugs VWAP so tightly that the stop is
+//     microscopic, fees dominate — the setup stays armed instead of entering.
+//   * Losing VWAP (a close through it against the direction) kills the thesis
+//     and resets the watch.
+
+export const LATE_START_MIN = 10 * 60 + 30; // 630 — pullback entries valid from here
+const LATE_EXT_MIN_PCT = 0.01; // move must stretch ≥1% away from VWAP first
+const LATE_TOUCH_TOL = 0.0015; // pullback touch: within 0.15% of VWAP
+const LATE_BREAKOUT_BUFFER = BREAKOUT_BUFFER; // 0.05% beyond the pullback extreme, close basis
+const LATE_STOP_PAD = 0.001; // stop sits 0.1% beyond the pullback extreme
+const LATE_RISK_FLOOR = 0.003; // min 0.3% entry→stop or the setup stays armed
+const LATE_T1_R = 1.0;
+const LATE_T2_R = 1.5;
+
+export type LateStatus = "waiting" | "armed" | "long" | "long_t1" | "long_t2" | "short" | "short_t1" | "short_t2" | "stopped";
+
+export type LateSetup = {
+  symbol: string;
+  status: LateStatus;
+  direction: "long" | "short";
+  vwap: number;
+  vwapExtPct: number | null; // how far the morning move stretched from VWAP, %
+  pullLevel: number | null; // pullback extreme (low for long / high for short) — risk anchor
+  breakLevel: number | null; // pullback structure to reclaim — the resume trigger
+  triggerTime: string | null; // resume bar clock when entered; touch bar clock when armed
+  entryPrice: number | null;
+  stopPrice: number | null;
+  t1: number | null;
+  t2: number | null;
+  rMultiple: number | null;
+  ltp: number;
+  lastBarTime: string | null;
+  extPct: number | null; // chase guard, same semantics as ORB
+  extended: boolean;
+  fno?: boolean;
+};
+
+type LateOpts = { nowSec?: number; entryCutoffMin?: number };
+
+/** VWAP pullback continuation for late arrivals — see the block comment above. */
+export function lateSignal(symbol: string, todaySession: Bar[], opts: LateOpts = {}): LateSetup | null {
+  const cutoff = opts.entryCutoffMin ?? ENTRY_CUTOFF_MIN;
+  const bars = [...todaySession]
+    .filter((b) => Number.isFinite(b.t) && Number.isFinite(b.c))
+    .sort((a, b) => a.t - b.t);
+  if (bars.length < 6) return null; // need a real morning, not 2 bars
+
+  const v = vwap(bars);
+  if (v == null || v <= 0) return null;
+  const lastBar = bars[bars.length - 1];
+  const lastBarClock = istClock(lastBar.t);
+  const ltp = lastBar.c;
+
+  type Dir = "long" | "short";
+  const make = (dir: Dir, status: LateStatus, fields: Partial<LateSetup>): LateSetup => {
+    const entry = fields.entryPrice ?? null;
+    const extPct = entry != null && entry > 0
+      ? ((dir === "long" ? ltp - entry : entry - ltp) / entry) * 100
+      : null;
+    return {
+      symbol,
+      status,
+      direction: dir,
+      vwap: v,
+      vwapExtPct: null,
+      pullLevel: null,
+      breakLevel: null,
+      triggerTime: null,
+      entryPrice: null,
+      stopPrice: null,
+      t1: null,
+      t2: null,
+      rMultiple: null,
+      ltp,
+      lastBarTime: lastBarClock,
+      extPct,
+      extended: extPct != null && extPct > 2,
+      ...fields,
+    };
+  };
+
+  // Evaluate both sides; the side with the completed trade (or, failing that,
+  // the armed setup) wins. A stock can't sensibly do both at once.
+  const results: LateSetup[] = [];
+  for (const dir of ["long", "short"] as Dir[]) {
+    const up = dir === "long";
+    let moved = false; // stretched ≥1% from VWAP
+    let extExtreme: number | null = null; // furthest point of the move (high for long)
+    let armed = false;
+    let pullExtreme: number | null = null; // pullback anchor (low for long)
+    let breakLevel: number | null = null; // pullback structure to reclaim (high for long)
+    let touchTime: string | null = null;
+    let entered = false;
+    let entry: number | null = null;
+    let stop: number | null = null;
+    let t1: number | null = null;
+    let t2: number | null = null;
+    let status: LateStatus = "armed";
+    let triggerTime: string | null = null;
+    let rMultiple: number | null = null;
+
+    // Cumulative VWAP through each bar's close — the value a trader actually
+    // sees at that moment (final-session vwap is only reported, never used for
+    // decisions, so closed-session replays stay causal).
+    let cumPV = 0;
+    let cumV = 0;
+    for (const b of bars) {
+      if (istMinuteOfDay(b.t) < OR_END_MIN) {
+        cumPV += ((b.h + b.l + b.c) / 3) * (Number.isFinite(b.v) ? b.v : 0);
+        cumV += Number.isFinite(b.v) ? b.v : 0;
+      }
+    }
+    const typ = (b: Bar) => (b.h + b.l + b.c) / 3;
+    const vwapUpTo = (b: Bar): number => {
+      const pv = cumPV + typ(b) * (Number.isFinite(b.v) ? b.v : 0);
+      const vol = cumV + (Number.isFinite(b.v) ? b.v : 0);
+      return vol > 0 ? pv / vol : v;
+    };
+
+    for (const b of bars) {
+      const m = istMinuteOfDay(b.t);
+      if (m < OR_END_MIN || m >= SESSION_END_MIN + 5) continue;
+      const vNow = vwapUpTo(b);
+      cumPV += typ(b) * (Number.isFinite(b.v) ? b.v : 0);
+      cumV += Number.isFinite(b.v) ? b.v : 0;
+      const extOk = up ? b.h >= vNow * (1 + LATE_EXT_MIN_PCT) : b.l <= vNow * (1 - LATE_EXT_MIN_PCT);
+      const touched = up ? b.l <= vNow * (1 + LATE_TOUCH_TOL) : b.h >= vNow * (1 - LATE_TOUCH_TOL);
+      const holdsVwap = up ? b.c > vNow : b.c < vNow;
+      const lostVwap = !holdsVwap;
+
+      if (entered) {
+        // manage the position on bar closes (same convention as ORB)
+        if (up) {
+          if (b.c <= stop!) {
+            status = "stopped";
+            rMultiple = -1;
+            break;
+          }
+          if (b.c >= t2!) { status = "long_t2"; continue; }
+          if (b.c >= t1!) status = "long_t1";
+        } else {
+          if (b.c >= stop!) {
+            status = "stopped";
+            rMultiple = -1;
+            break;
+          }
+          if (b.c <= t2!) { status = "short_t2"; continue; }
+          if (b.c <= t1!) status = "short_t1";
+        }
+        continue;
+      }
+
+      if (moved && lostVwap) {
+        // thesis dead — the move failed back through fair value; start over
+        moved = false;
+        armed = false;
+        extExtreme = null;
+        pullExtreme = null;
+        breakLevel = null;
+        touchTime = null;
+      }
+
+      if (extOk) {
+        extExtreme = up
+          ? Math.max(extExtreme ?? b.h, b.h)
+          : Math.min(extExtreme ?? b.l, b.l);
+        moved = true;
+      }
+
+      if (!moved) continue;
+
+      if (!armed) {
+        if (touched && holdsVwap) {
+          armed = true;
+          pullExtreme = up ? b.l : b.h;
+          breakLevel = up ? b.h : b.l;
+          touchTime = istClock(b.t);
+        }
+        continue;
+      }
+
+      // armed: resume check first — against the structure UP TO the PRIOR bar
+      // (a bar can't break its own high), then fold this bar into the structure
+      const fired = up
+        ? b.c >= breakLevel! * (1 + LATE_BREAKOUT_BUFFER)
+        : b.c <= breakLevel! * (1 - LATE_BREAKOUT_BUFFER);
+      if (fired && m >= LATE_START_MIN && m < cutoff) {
+        const e = b.c;
+        const s = up ? pullExtreme! * (1 - LATE_STOP_PAD) : pullExtreme! * (1 + LATE_STOP_PAD);
+        const risk = Math.abs(e - s) / e;
+        if (risk >= LATE_RISK_FLOOR) {
+          entry = e;
+          stop = s;
+          const r = Math.abs(e - s);
+          t1 = up ? e + LATE_T1_R * r : e - LATE_T1_R * r;
+          t2 = up ? e + LATE_T2_R * r : e - LATE_T2_R * r;
+          triggerTime = istClock(b.t);
+          entered = true;
+          status = up ? "long" : "short";
+        }
+        continue;
+      }
+
+      if (up) {
+        pullExtreme = Math.min(pullExtreme!, b.l);
+        breakLevel = Math.max(breakLevel!, b.h);
+      } else {
+        pullExtreme = Math.max(pullExtreme!, b.h);
+        breakLevel = Math.min(breakLevel!, b.l);
+      }
+    }
+
+    if (!moved && !armed && !entered) continue;
+    rMultiple = entered && status !== "stopped" && entry != null && stop != null && entry !== stop
+      ? (up ? ltp - entry : entry - ltp) / Math.abs(entry - stop)
+      : rMultiple;
+    const statusOut: LateStatus = !entered && !armed && moved ? "waiting" : status;
+    results.push(make(dir, statusOut, {
+      vwapExtPct: extExtreme != null ? ((extExtreme / v) - 1) * 100 * (up ? 1 : -1) : null,
+      pullLevel: pullExtreme,
+      breakLevel,
+      triggerTime: triggerTime ?? touchTime,
+      entryPrice: entry,
+      stopPrice: stop,
+      t1,
+      t2,
+      rMultiple,
+    }));
+  }
+
+  if (results.length === 0) return null;
+  // prefer a completed trade over an armed pullback over a stretched watch
+  return results.find((s) => s.entryPrice != null && s.status !== "armed" && s.status !== "waiting")
+    ?? results.find((s) => s.status === "armed")
+    ?? results[0];
+}
+
 /** Group + sort a signal list for the panel: live trades, armed watchlist, chop. */
 export function groupSignals(signals: Signal[]): {
   live: Signal[];
