@@ -73,10 +73,14 @@ const MIN_RESCAN_MS = 30_000;
 async function persistToDisk(data: any) {
   try {
     const payload = { ...data, publishedAt: new Date().toISOString(), publishedFrom: "sandbox" };
+<<<<<<< HEAD
     // Atomic write (tmp + rename) — prevents torn published JSON.
     const tmpPath = PUBLISHED_PATH + ".tmp";
     await fs.promises.writeFile(tmpPath, JSON.stringify(payload));
     await fs.promises.rename(tmpPath, PUBLISHED_PATH);
+=======
+    await fs.promises.writeFile(PUBLISHED_PATH, JSON.stringify(payload));
+>>>>>>> origin/main
   } catch {}
 }
 
